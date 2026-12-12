@@ -373,3 +373,45 @@ test.each([{ limit: 0 }, { limit: 51 }, { offset: 0.1 }, { offset: -1 }, { offse
     expect(global.fetch).not.toHaveBeenCalled();
   },
 );
+
+test('revalidates by source, preserves digests and drops the combined index after a change', async () => {
+  const clock = jest.spyOn(Date, 'now').mockReturnValue(1000);
+  const list = () => dispatchAppIntentTool('list_apps', { limit: 1, offset: 1 });
+  const fetch = global.fetch as jest.Mock;
+  try {
+    fetch.mockImplementation(async (url: string) => url.includes('minigames')
+      ? Response.json({ apps: [{ appId: 'game' }] }, { headers: { etag: '"games"' } })
+      : Response.json(catalog, { headers: { etag: '"apps"' } }));
+    const initial = await list();
+    expect(initial).toMatchObject({ count: 2, apps: [{ appId: 'game' }] });
+    clock.mockReturnValue(62000);
+    fetch.mockImplementation(async (url: string, opts: RequestInit) => {
+      const etag = url.includes('minigames') ? '"games"' : '"apps"';
+      expect(new Headers(opts.headers).get('If-None-Match')).toBe(etag);
+      return new Response(null, { status: 304, headers: { etag } });
+    });
+    for (const result of await Promise.all(Array.from({ length: 10 }, list))) expect(result).toEqual(initial);
+    expect(fetch).toHaveBeenCalledTimes(4);
+    clock.mockReturnValue(125000);
+    fetch.mockImplementationOnce(async () => Response.json({ apps: [{ appId: 'game' }] }, { headers: { etag: '"changed"' } }));
+    await expect(list()).rejects.toThrow('catalog_duplicate_app_id');
+    clearAppIntentCatalogCache();
+    fetch.mockResolvedValue(new Response(null, { status: 304, headers: { etag: '"games"' } }));
+    await expect(dispatchAppIntentTool('list_apps', { kind: 'minigames' })).rejects.toThrow('catalog_304');
+  } finally { clock.mockRestore(); }
+});
+
+test('an unmatched 304 cannot promote an expired publication', async () => {
+  const clock = jest.spyOn(Date, 'now').mockReturnValue(1000);
+  const fetch = global.fetch as jest.Mock;
+  const list = () => dispatchAppIntentTool('list_apps', { kind: 'miniapps' });
+  try {
+    fetch.mockResolvedValueOnce(Response.json(catalog, { headers: { etag: '"apps"' } }));
+    await list();
+    clock.mockReturnValue(62000);
+    fetch.mockResolvedValueOnce(new Response(null, { status: 304, headers: { etag: '"other"' } }));
+    await expect(list()).rejects.toThrow('catalog_304');
+    fetch.mockResolvedValueOnce(Response.json({ apps: [] }, { headers: { etag: '"empty"' } }));
+    await expect(list()).resolves.toMatchObject({ count: 0, apps: [] });
+  } finally { clock.mockRestore(); }
+});

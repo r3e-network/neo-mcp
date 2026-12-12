@@ -6,7 +6,13 @@ import { canonicalIntentJson, snapshotIntentParams, validateIntentParams } from 
 
 type AppRecord = Record<string, unknown>;
 type CatalogKind = 'miniapps' | 'minigames';
-type CatalogDocument = { kind: CatalogKind; url: string; digest: string; revision: string; apps: AppRecord[] };
+type CatalogDocument = {
+  kind: CatalogKind; url: string; digest: string; revision: string;
+  apps: AppRecord[]; byId: ReadonlyMap<string, AppRecord>; etag?: string;
+};
+type CatalogPair = { apps: AppRecord[]; catalogs: [CatalogDocument, CatalogDocument] };
+// Keep the combined list only for this exact pair of validated publications.
+const pairs = new WeakMap<CatalogDocument, WeakMap<CatalogDocument, CatalogPair>>();
 
 // The public catalog predates status. Match the full immutable release
 // identity so a newly published version can appear immediately.
@@ -127,7 +133,7 @@ async function loadCatalog(kind: CatalogKind): Promise<CatalogDocument> {
   const pending = pendingCatalogs.get(kind);
   if (pending) return pending;
   // A reset during a fetch must not let the old result replace a newer revision.
-  const request = fetchCatalog(kind);
+  const request = fetchCatalog(kind, existing?.document);
   pendingCatalogs.set(kind, request);
   try {
     const document = await request;
@@ -140,40 +146,63 @@ async function loadCatalog(kind: CatalogKind): Promise<CatalogDocument> {
   }
 }
 
-async function fetchCatalog(kind: CatalogKind): Promise<CatalogDocument> {
+async function fetchCatalog(kind: CatalogKind, prior?: CatalogDocument): Promise<CatalogDocument> {
   const url = CATALOG_URLS[kind];
   assertCatalogUrl(url);
-  const response = await fetch(url, { headers: { Accept: 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(6000) });
-  if (!response.ok) throw new Error(`catalog_${response.status}`);
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  if (prior?.url === url && prior.etag) headers['If-None-Match'] = prior.etag;
+  const response = await fetch(url, { headers, redirect: 'error', signal: AbortSignal.timeout(6000) });
+  const tag = response.headers?.get('etag');
+  const etag = tag && /^(?:W\/)?"[!#-~]{1,160}"$/.test(tag) ? tag : undefined;
+  if (response.status === 304 && etag && prior?.etag === etag && prior.url === url && !response.redirected) return prior;
+  if (!response.ok || response.redirected) {
+    void response.body?.cancel().catch(() => {});
+    throw new Error(`catalog_${response.status}`);
+  }
   const payload = obj(await readBoundedJson<unknown>(response, MAX_CATALOG_BYTES, `${kind} catalog`));
   if (!Array.isArray(payload.apps)) throw new Error('catalog_invalid_apps');
   if (payload.kind !== undefined && str(payload.kind, 32) !== kind) throw new Error('catalog_kind_mismatch');
   if (payload.apps.length > 2000) throw new Error('catalog_too_large');
   if (payload.count !== undefined && (!Number.isInteger(payload.count) || payload.count !== payload.apps.length)) throw new Error('catalog_count_mismatch');
   const apps = payload.apps.map((row) => validateCatalogRow(row, kind)).filter((row) => !row.__disabled);
-  const seen = new Set<string>();
-  for (const app of apps) { const id = String(app.__appId); if (seen.has(id)) throw new Error('catalog_duplicate_app_id'); seen.add(id); }
+  const byId = new Map<string, AppRecord>();
+  for (const app of apps) {
+    const id = String(app.__appId);
+    if (byId.has(id)) throw new Error('catalog_duplicate_app_id');
+    byId.set(id, app);
+  }
   const digest = canonicalHash(payload);
-  return { kind, url, digest, revision: str(payload.delivery_revision ?? payload.revision, 160) || digest, apps };
+  return { kind, url, digest, revision: str(payload.delivery_revision ?? payload.revision, 160) || digest, apps, byId, etag };
 }
 
-async function loadApps(includeGames: boolean): Promise<{ apps: AppRecord[]; catalogs: CatalogDocument[] }> {
-  const catalogs = includeGames
-    ? await Promise.all([loadCatalog('miniapps'), loadCatalog('minigames')])
-    : [await loadCatalog('miniapps')];
-  const byId = new Map<string, AppRecord>();
-  for (const catalog of catalogs) for (const app of catalog.apps) { const id = String(app.__appId); if (byId.has(id)) throw new Error('catalog_duplicate_app_id'); byId.set(id, app); }
-  return { apps: [...byId.values()], catalogs };
+function combineCatalogs(primary: CatalogDocument, games: CatalogDocument): CatalogPair {
+  let revisions = pairs.get(primary);
+  if (!revisions) {
+    revisions = new WeakMap<CatalogDocument, CatalogPair>();
+    pairs.set(primary, revisions);
+  }
+  const existing = revisions.get(games);
+  if (existing) return existing;
+  for (const id of primary.byId.keys()) if (games.byId.has(id)) throw new Error('catalog_duplicate_app_id');
+  const combined: CatalogPair = { apps: primary.apps.concat(games.apps), catalogs: [primary, games] };
+  revisions.set(games, combined);
+  return combined;
+}
+
+async function loadApps(): Promise<CatalogPair> {
+  const [primary, games] = await Promise.all([loadCatalog('miniapps'), loadCatalog('minigames')]);
+  return combineCatalogs(primary, games);
 }
 
 async function findApp(appId: string): Promise<{ app: AppRecord; catalogs: CatalogDocument[] }> {
-  const first = await loadApps(false);
-  const found = first.apps.find((candidate) => candidate.__appId === appId);
-  if (found) return { app: found, catalogs: first.catalogs };
-  const all = await loadApps(true);
-  const app = all.apps.find((candidate) => candidate.__appId === appId);
+  const primary = await loadCatalog('miniapps');
+  const hit = primary.byId.get(appId);
+  if (hit) return { app: hit, catalogs: [primary] };
+  const games = await loadCatalog('minigames');
+  const { catalogs } = combineCatalogs(primary, games);
+  const app = games.byId.get(appId);
   if (!app) fail('app_not_found');
-  return { app, catalogs: all.catalogs };
+  return { app, catalogs };
 }
 
 function appIdOf(app: AppRecord): string { return str(app.__appId ?? app.appId ?? app.app_id ?? app.id, 200); }
@@ -379,15 +408,22 @@ async function listApps(input: AppRecord): Promise<Record<string, unknown>> {
 
   // An explicit kind is independent of the other catalog's availability.
   const single = kind ? await loadCatalog(kind) : null;
-  const { apps, catalogs } = single ? { apps: single.apps, catalogs: [single] } : await loadApps(true);
-  const rows: ReturnType<typeof discoveryRow>[] = [];
+  const { apps, catalogs } = single ? { apps: single.apps, catalogs: [single] } : await loadApps();
   let count = 0;
-  for (const app of apps) {
-    if (category && str(app.category, 80).toLowerCase() !== category) continue;
-    if (network && !appNetworksOf(app).includes(network)) continue;
-    if (!matchesCatalogText(app, query)) continue;
-    if (count >= offset && (!paged || rows.length < limit)) rows.push(discoveryRow(app));
-    count++;
+  const rows: ReturnType<typeof discoveryRow>[] = [];
+  if (!query && !category && !network) {
+    // The validated array already contains exactly the eligible rows.
+    count = apps.length;
+    const end = paged ? Math.min(count, offset + limit) : count;
+    for (let i = offset; i < end; i++) rows.push(discoveryRow(apps[i]));
+  } else {
+    for (const app of apps) {
+      if (category && str(app.category, 80).toLowerCase() !== category) continue;
+      if (network && !appNetworksOf(app).includes(network)) continue;
+      if (!matchesCatalogText(app, query)) continue;
+      if (count >= offset && (!paged || rows.length < limit)) rows.push(discoveryRow(app));
+      count++;
+    }
   }
   return {
     schemaVersion: 1, intentSchemaVersion: 'neoos.intent-capabilities/v1', skillSchemaVersion: 'neoos.skill-manifest/v1',
@@ -407,7 +443,7 @@ export async function dispatchAppIntentTool(name: string, input: AppRecord): Pro
     const requestedAppId = input.appId === undefined ? '' : str(input.appId, 200);
     if (requestedAppId && !APP_ID.test(requestedAppId)) fail('app_id_invalid');
     const query = str(input.query, 120).toLowerCase();
-    const appsAndCatalogs = requestedAppId ? null : await loadApps(true);
+    const appsAndCatalogs = requestedAppId ? null : await loadApps();
     const found = requestedAppId ? await findApp(requestedAppId) : null;
     const apps = found ? [found.app] : appsAndCatalogs!.apps;
     const catalogs = found ? found.catalogs : appsAndCatalogs!.catalogs;

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.3.0-rc.7] - 2026-12-13
+
+### Changed
+- Revalidate each expired public catalog with its own ETag. A matching 304 keeps the validated digest and index. Failed requests still report an error.
+- Reuse the combined MiniApps and MiniGames index until either publication changes. Unfiltered list pages now visit only the requested rows.
+
 ## [4.3.0-rc.6] - 2026-12-12
 
 ### Fixed
