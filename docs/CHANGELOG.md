@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.3.0-rc.10] - 2026-12-13
+
+### Fixed
+- Describe directory entries as cached associations. Direct clients to `query_nns` to distinguish a live owner from a record. Skip ownership and pricing calls for subdomain records.
+
 ## [4.3.0-rc.9] - 2026-12-13
 
 ### Changed

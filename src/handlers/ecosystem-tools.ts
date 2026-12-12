@@ -191,7 +191,24 @@ async function queryNns(
     }
   }
 
-  const labelLength = domain.split('.')[0].length;
+  const readRecord = () => optionalRead('resolve', [
+    { type: 'String', value: domain },
+    { type: 'Integer', value: String(recordType) },
+  ]);
+  const labels = domain.split('.');
+  if (labels.length > 2) {
+    // A child record is not a separately priced root registration.
+    const record = await readRecord();
+    if (!record || !Array.isArray(record.stack) || record.stack.length !== 1) {
+      throw new ValidationError('NNS subdomain record unavailable');
+    }
+    return createSuccessResponse({
+      network, contractHash, domain, recordType: recordTypeName, subdomain: true,
+      resolved: byteStringText(record.stack[0]), available: false, owner: null, properties: null,
+      registrationPriceDatos: null, registrationPriceGas: null,
+    });
+  }
+  const labelLength = labels[0].length;
   const [availability, priceResult] = await Promise.all([
     neoService.testInvoke(contractHash, 'isAvailable', [{ type: 'String', value: domain }], []),
     optionalRead('getPrice', [{ type: 'Integer', value: String(labelLength) }]),
@@ -222,10 +239,7 @@ async function queryNns(
   const [propertiesResult, ownerResult, resolveResult] = await Promise.all([
     optionalRead('properties', [{ type: 'ByteArray', value: tokenId }]),
     optionalRead('ownerOf', [{ type: 'ByteArray', value: tokenId }]),
-    optionalRead('resolve', [
-      { type: 'String', value: domain },
-      { type: 'Integer', value: String(recordType) },
-    ]),
+    readRecord(),
   ]);
 
   const properties = propertiesResult ? decodeNnsProperties(propertiesResult) : null;

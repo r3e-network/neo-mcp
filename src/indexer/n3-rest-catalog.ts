@@ -213,7 +213,7 @@ const ENTRIES: Record<string, CatalogEntry> = {
   list_nns_domains: {
     pathTemplate: 'nns/domains',
     category: 'address',
-    summary: 'Registered NNS domain names and the addresses they resolve to.',
+    summary: 'Cached domain and address associations. Addresses may be owners, targets or metadata. Use query_nns for live .neo ownership and resolution.',
     queryParams: pagination(),
   },
   list_address_labels: {

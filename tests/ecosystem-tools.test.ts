@@ -170,6 +170,17 @@ describe('NNS discovery work and evidence', () => {
     });
   });
 
+  test('reads only the record for subdomains without claiming ownership or quoting registration', async () => {
+    const testInvoke = jest.fn(async () => ({ state: 'HALT', stack: [byteString('demo')] }));
+    const payload = resultOf(await dispatchEcosystemN3Tool('query_nns',
+      { domain: 'sub.example.neo' }, { getNetwork: () => 'mainnet', testInvoke } as unknown as NeoService));
+    expect(payload).toMatchObject({
+      subdomain: true, resolved: 'demo', available: false, owner: null, registrationPriceGas: null,
+    });
+    expect(testInvoke).toHaveBeenCalledWith(NNS_SCRIPT_HASHES.mainnet, 'resolve', expect.any(Array), []);
+    expect(testInvoke).toHaveBeenCalledTimes(1);
+  });
+
   test('rejects contradictory availability', async () => {
     await expect(call(jest.fn(async (_, method) => ({
       state: 'HALT', stack: [method === 'isAvailable'
