@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.3.0-rc.5] - 2026-12-12
+
+### Changed
+- Share simultaneous public N3 and Neo X explorer GETs with independent caller cancellation. Keep the 12-second deadline through body reads.
+- Support N3 token search, token and account transfer standard filters, and contract notification summaries in `query_explorer`.
+
+### Fixed
+- Read NEP-17 contract transfers from the Fura transfer table and preserve integer amount strings. A holder list cannot establish transfer history.
+
 ## [4.3.0-rc.4] - 2026-12-12
 
 ### Fixed

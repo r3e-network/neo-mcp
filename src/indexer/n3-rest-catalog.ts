@@ -28,8 +28,8 @@
  * The caller-facing registry pins an explicit mainnet/testnet selection before
  * dispatch. Internal calls that omit network retain mainnet as the safe default.
  *
- * Endpoints verified live against https://api.n3index.dev (all 200 with real
- * data). Pagination params: limit (default 20, cap 100), offset (default
+ * The contract transfer entry uses the Fura REST compatibility table.
+ * Pagination params: limit (default 20, cap 100), offset (default
  * 0, cap 10000).
  */
 
@@ -137,7 +137,11 @@ const ENTRIES: Record<string, CatalogEntry> = {
     pathTemplate: 'tokens',
     category: 'token',
     summary: 'Token registry (NEP-17 / NEP-11), newest/most-active first.',
-    queryParams: pagination(),
+    queryParams: {
+      ...pagination(),
+      standard: { type: 'string', values: ['nep17', 'nep11'] },
+      search: { type: 'string' },
+    },
   },
   list_contracts: {
     pathTemplate: 'contracts',
@@ -315,7 +319,10 @@ const ENTRIES: Record<string, CatalogEntry> = {
     pathParam: ADDRESS_PARAM,
     category: 'address',
     summary: 'Token transfers involving an address, newest first.',
-    queryParams: pagination(),
+    queryParams: {
+      ...pagination(),
+      standard: { type: 'string', values: ['nep17', 'nep11'] },
+    },
   },
 
   // ── By token {hash} ───────────────────────────────────────────────────────
@@ -324,6 +331,13 @@ const ENTRIES: Record<string, CatalogEntry> = {
     pathParam: HASH_PARAM,
     category: 'token',
     summary: 'Token metadata (symbol, decimals, supply, holder count) by script hash.',
+  },
+  list_nep17_transfers_by_contract: {
+    pathTemplate: 'tokens/{hash}/transfers',
+    pathParam: HASH_PARAM,
+    category: 'token',
+    summary: 'Individual NEP-17 transfers for one contract. amount_raw is an exact integer string.',
+    queryParams: pagination(),
   },
   list_token_holders: {
     pathTemplate: 'tokens/{hash}/holders',
@@ -379,15 +393,18 @@ const ENTRIES: Record<string, CatalogEntry> = {
     pathTemplate: 'contracts/{hash}/calls',
     pathParam: HASH_PARAM,
     category: 'contract',
-    summary: 'Recent invocations of a contract by script hash, newest first.',
+    summary: 'Transactions emitting notifications for this contract, newest first. First event is not a method name.',
     queryParams: pagination(),
   },
   list_contract_notifications: {
     pathTemplate: 'contracts/{hash}/notifications',
     pathParam: HASH_PARAM,
     category: 'contract',
-    summary: 'Recent notifications (events) emitted by a contract, newest first.',
-    queryParams: pagination(),
+    summary: 'Contract notifications, newest first. Use view=summary to omit raw event state.',
+    queryParams: {
+      ...pagination(),
+      view: { type: 'string', values: ['summary', 'full'] },
+    },
   },
   list_contract_events: {
     pathTemplate: 'contracts/{hash}/events',

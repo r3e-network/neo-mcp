@@ -10,16 +10,13 @@
 //
 // Read-only: this client never mutates chain state.
 
-import { readBoundedJson } from '../utils/bounded-json';
-import { NetworkError, ValidationError } from '../utils/errors';
+import { readExplorer } from './explorer-read';
+import { ValidationError } from '../utils/errors';
 import { config } from '../config';
 
 type FetchLike = typeof fetch;
 
 export type NeoxNetwork = 'neox-mainnet' | 'neox-testnet';
-
-const DEFAULT_BLOCKSCOUT_TIMEOUT_MS = 12000;
-const MAX_BLOCKSCOUT_RESPONSE_BYTES = 4 * 1024 * 1024;
 
 /**
  * Normalize a caller-supplied Neo X network id.
@@ -83,47 +80,5 @@ export async function fetchBlockscout<T = unknown>(
 ): Promise<T | null> {
   const url = buildUrl(network, path, params);
 
-  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-  const abortFromParent = () => controller?.abort();
-  if (signal?.aborted) {
-    controller?.abort();
-  } else {
-    signal?.addEventListener('abort', abortFromParent, { once: true });
-  }
-  const timeoutId = controller
-    ? setTimeout(() => controller.abort(), DEFAULT_BLOCKSCOUT_TIMEOUT_MS)
-    : null;
-  timeoutId?.unref?.();
-
-  try {
-    const response = await fetchImpl(url, {
-      method: 'GET',
-      headers: { Accept: 'application/json' },
-      redirect: 'error',
-      ...(controller ? { signal: controller.signal } : {}),
-    });
-
-    if (response.status === 404) {
-      await response.body?.cancel?.().catch(() => undefined);
-      return null;
-    }
-    if (!response.ok) {
-      throw new NetworkError(`Neo X explorer responded ${response.status}`);
-    }
-
-    return await readBoundedJson<T>(response, MAX_BLOCKSCOUT_RESPONSE_BYTES, 'Neo X explorer');
-  } catch (error) {
-    if (error instanceof NetworkError || error instanceof ValidationError) {
-      throw error;
-    }
-    if (controller?.signal.aborted || (error instanceof Error && error.name === 'AbortError')) {
-      throw new NetworkError('Neo X explorer request timed out');
-    }
-    throw new NetworkError(error instanceof Error ? error.message : 'Neo X explorer request failed');
-  } finally {
-    if (timeoutId) {
-      clearTimeout(timeoutId);
-    }
-    signal?.removeEventListener('abort', abortFromParent);
-  }
+  return readExplorer<T>('Neo X explorer', network, url, fetchImpl, signal);
 }

@@ -14,6 +14,7 @@ import { z } from 'zod';
 import { NeoService, NeoNetwork } from './services/neo-service';
 import { WalletService } from './services/wallet-service';
 import { ContractService } from './contracts/contract-service';
+import { withExplorerSignal } from './contracts/explorer-read';
 import { callTool } from './handlers/tool-handler';
 import { setupResourceHandlers } from './handlers/resource-handler';
 import { N3_SEARCH_LIMIT, N3_SEARCH_TYPES, renderN3EndpointSignatures } from './indexer/n3-rest-catalog';
@@ -407,7 +408,7 @@ export class NeoMcpServer {
         spec.name,
         describePublicTool(spec),
         spec.inputSchema,
-        (args) => dispatchPublicTool(spec.name, args),
+        (args, context) => withExplorerSignal(context?.mcpReq?.signal, () => dispatchPublicTool(spec.name, args)),
       );
     }
 

@@ -16,15 +16,12 @@
 // and caps the response body at 4 MiB.
 
 import { NeoNetwork } from '../services/neo-service';
-import { readBoundedJson } from '../utils/bounded-json';
+import { readExplorer } from './explorer-read';
 import { NetworkError, ValidationError } from '../utils/errors';
 import { assertIndexerAvailable } from '../utils/indexer-availability';
 import { config } from '../config';
 
 type FetchLike = typeof fetch;
-
-const DEFAULT_N3INDEX_TIMEOUT_MS = 12000;
-const MAX_N3INDEX_RESPONSE_BYTES = 4 * 1024 * 1024;
 
 /**
  * Assert the requested indexer network is one of the supported N3 networks.
@@ -62,11 +59,34 @@ function buildUrl(network: NeoNetwork, path: string, params: Record<string, unkn
   return url.toString();
 }
 
+// Fura exposes transfers by token through its REST compatibility table.
+// Keep the table and returned fields fixed. An unavailable endpoint cannot
+// establish that a token has no history.
+async function contractTransfers(
+  network: NeoNetwork, hash: string, params: Record<string, unknown>, fetchImpl: FetchLike, signal?: AbortSignal,
+) {
+  const limit = Number(params.limit ?? 20);
+  const offset = Number(params.offset ?? 0);
+  const url = new URL(`${resolveBaseUrl()}/rest/v1/nep17_transfers`);
+  url.search = new URLSearchParams({
+    network: `eq.${network}`, contract_hash: `eq.${hash}`, limit: String(limit), offset: String(offset),
+    select: 'network,txid,execution_index,notification_index,block_index,timestamp_ms,contract_hash,from_address,to_address,amount_raw,amount_text',
+  }).toString();
+  const rows = await readExplorer<Record<string, unknown>[]>('N3 indexer', network, url.toString(), fetchImpl, signal);
+  if (!Array.isArray(rows) || rows.length > limit || rows.some(row =>
+    row?.network !== network || row.contract_hash !== hash || typeof row.txid !== 'string'
+    || !/^0x[a-f0-9]{64}$/i.test(row.txid)
+    || typeof row.amount_raw !== 'string' || !/^\d+$/.test(row.amount_raw))) {
+    throw new NetworkError('N3 contract transfer history unavailable');
+  }
+  return { data: rows, paging: { limit, offset, count: rows.length } };
+}
+
 /**
  * Fetch a Neo N3 indexer REST resource for a network.
  *
  * @param network   Neo N3 network id (NeoNetwork.MAINNET | NeoNetwork.TESTNET). The
- *                  analytical tools are mainnet-only; the value comes from
+ *                  value is supplied by the analytical tool via
  *                  `resolveIndexerNetwork`, which defaults to mainnet.
  * @param path      Path under the network segment (e.g. "accounts/N..", "tokens/0x../holders").
  * @param params    Optional query params.
@@ -86,49 +106,9 @@ export async function fetchN3Index<T = unknown>(
   // Last line of defence: a handler that forgets its own gate still cannot reach the host.
   assertIndexerAvailable('N3 indexer access');
   assertN3IndexNetwork(network);
+  const transfer = /^tokens\/(0x[0-9a-f]{40})\/transfers$/i.exec(path);
+  if (transfer) return await contractTransfers(network, transfer[1].toLowerCase(), params, fetchImpl, signal) as T;
   const url = buildUrl(network, path, params);
 
-  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-  const abortFromParent = () => controller?.abort();
-  if (signal?.aborted) {
-    controller?.abort();
-  } else {
-    signal?.addEventListener('abort', abortFromParent, { once: true });
-  }
-  const timeoutId = controller
-    ? setTimeout(() => controller.abort(), DEFAULT_N3INDEX_TIMEOUT_MS)
-    : null;
-  timeoutId?.unref?.();
-
-  try {
-    const response = await fetchImpl(url, {
-      method: 'GET',
-      headers: { Accept: 'application/json' },
-      redirect: 'error',
-      ...(controller ? { signal: controller.signal } : {}),
-    });
-
-    if (response.status === 404) {
-      await response.body?.cancel?.().catch(() => undefined);
-      return null;
-    }
-    if (!response.ok) {
-      throw new NetworkError(`N3 indexer responded ${response.status}`);
-    }
-
-    return await readBoundedJson<T>(response, MAX_N3INDEX_RESPONSE_BYTES, 'N3 indexer');
-  } catch (error) {
-    if (error instanceof NetworkError || error instanceof ValidationError) {
-      throw error;
-    }
-    if (controller?.signal.aborted || (error instanceof Error && error.name === 'AbortError')) {
-      throw new NetworkError('N3 indexer request timed out');
-    }
-    throw new NetworkError(error instanceof Error ? error.message : 'N3 indexer request failed');
-  } finally {
-    if (timeoutId) {
-      clearTimeout(timeoutId);
-    }
-    signal?.removeEventListener('abort', abortFromParent);
-  }
+  return readExplorer<T>('N3 indexer', network, url, fetchImpl, signal);
 }

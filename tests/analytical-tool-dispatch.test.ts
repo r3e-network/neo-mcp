@@ -616,21 +616,28 @@ describe('callTool analytical dispatch', () => {
     expect(fetchMock.mock.calls[0][0]).toBe(`${N3_MAINNET}/blocks/42`);
   });
 
-  test('n3_list_nep17_transfers_by_contract is repointed to the token holders REST endpoint', async () => {
-    const fetchMock = jest.fn().mockResolvedValue(jsonResponse({ data: [] }));
+  test('contract transfer reads preserve exact amounts and use the Fura transfer table', async () => {
+    const row = {
+      network: 'mainnet', contract_hash: VALID_N3_TOKEN_HASH, txid: '0x' + 'a'.repeat(64),
+      amount_raw: '90071992547409931234567',
+    };
+    const fetchMock = jest.fn().mockResolvedValue(jsonResponse([row]));
     global.fetch = fetchMock as any;
 
-    await callTool(
+    const output = await callTool(
       'n3_list_nep17_transfers_by_contract',
-      { contractHash: VALID_N3_TOKEN_HASH, limit: 20 },
+      { contractHash: VALID_N3_TOKEN_HASH, limit: 20, skip: 40 },
       emptyNeoServices,
       emptyContractServices,
     );
-
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(fetchMock.mock.calls[0][0]).toBe(
-      `${N3_MAINNET}/tokens/${VALID_N3_TOKEN_HASH}/holders?limit=20`,
-    );
+    const url = new URL(fetchMock.mock.calls[0][0]);
+    expect(url.pathname).toBe('/rest/v1/nep17_transfers');
+    expect(url.searchParams.get('network')).toBe('eq.mainnet');
+    expect(url.searchParams.get('contract_hash')).toBe('eq.' + VALID_N3_TOKEN_HASH);
+    expect(url.searchParams.get('limit')).toBe('20');
+    expect(url.searchParams.get('offset')).toBe('40');
+    expect(JSON.stringify(output)).toContain(row.amount_raw);
   });
 
   test('n3_contract_by_name is repointed to the global search REST endpoint (q=name)', async () => {

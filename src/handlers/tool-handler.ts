@@ -612,9 +612,7 @@ async function handleN3GetBlockIndexer(input: Record<string, unknown>): Promise<
 }
 
 async function handleN3ListNep17TransfersByContract(input: Record<string, unknown>): Promise<unknown> {
-  // n3index has NO transfers-by-token-contract endpoint; repointed to the token's holders
-  // (list_token_holders), the closest live per-contract resource. Tool name/schema unchanged.
-  return dispatchN3RestEndpoint(input, 'list_token_holders', {
+  return dispatchN3RestEndpoint(input, 'list_nep17_transfers_by_contract', {
     hash: input.contractHash,
     limit: input.limit,
     offset: input.skip,
@@ -622,9 +620,9 @@ async function handleN3ListNep17TransfersByContract(input: Record<string, unknow
 }
 
 async function handleN3ListAssets(input: Record<string, unknown>): Promise<unknown> {
-  // REST list_tokens has no `standard` filter; the schema still accepts `standard` (contract
-  // unchanged) but it is not forwarded. Pagination is honoured.
-  return dispatchN3RestEndpoint(input, 'list_tokens', { limit: input.limit, offset: input.skip });
+  return dispatchN3RestEndpoint(input, 'list_tokens', {
+    limit: input.limit, offset: input.skip, standard: input.standard, search: input.search,
+  });
 }
 
 function recordOf(value: unknown): Record<string, unknown> | null {

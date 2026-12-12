@@ -410,8 +410,8 @@ describe('N3_REST_CATALOG — invariants', () => {
     }
   });
 
-  it('reports the expected verified endpoint count', () => {
-    expect(N3_REST_CATALOG.size).toBe(35);
+  it('reports the expected catalog endpoint count', () => {
+    expect(N3_REST_CATALOG.size).toBe(36);
   });
 
   it('exposes exactly the vetted semantic endpoint keys', () => {
@@ -446,6 +446,7 @@ describe('N3_REST_CATALOG — invariants', () => {
         'list_contracts',
         'list_nns_domains',
         'list_token_holders',
+        'list_nep17_transfers_by_contract',
         'list_tokens',
         'list_transactions',
         'list_validators',

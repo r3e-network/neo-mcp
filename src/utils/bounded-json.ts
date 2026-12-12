@@ -6,6 +6,7 @@ export async function readBoundedJson<T>(
   response: Response,
   maxBytes: number,
   label: string,
+  signal?: AbortSignal,
 ): Promise<T> {
   if (!Number.isSafeInteger(maxBytes) || maxBytes <= 0) {
     throw new RangeError('maxBytes must be a positive safe integer');
@@ -23,12 +24,16 @@ export async function readBoundedJson<T>(
   }
 
   const reader = response.body.getReader();
+  const cancel = () => { void reader.cancel().catch(() => undefined); };
+  signal?.addEventListener('abort', cancel, { once: true });
+  if (signal?.aborted) cancel();
   const chunks: Uint8Array[] = [];
   let totalBytes = 0;
 
   try {
     while (true) {
       const { done, value } = await reader.read();
+      signal?.throwIfAborted();
       if (done) break;
       totalBytes += value.byteLength;
       if (totalBytes > maxBytes) {
@@ -38,10 +43,11 @@ export async function readBoundedJson<T>(
       chunks.push(value);
     }
   } finally {
+    signal?.removeEventListener('abort', cancel);
     reader.releaseLock();
   }
 
-  const text = Buffer.concat(chunks.map((chunk) => Buffer.from(chunk)), totalBytes).toString('utf8');
+  const text = Buffer.concat(chunks, totalBytes).toString('utf8');
   try {
     return JSON.parse(text) as T;
   } catch {
