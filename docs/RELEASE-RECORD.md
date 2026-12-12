@@ -25,16 +25,16 @@ so it is free to name that hash in the same tree that produces it.
 `sourceCommit` is the commit whose tree the archive was built from. The record itself
 lands in the following commit.
 
-## Current release
+## Local release candidate
 
 ```json
 {
   "package": "@r3e/neo-mcp",
-  "version": "4.2.1",
-  "archiveFileName": "neo-mcp-4.2.1.tar.gz",
-  "archiveSha256": "25e1e176b6a402f511921c36fd22da00d2a25010acc256abdbfce1e226e27168",
-  "archiveBytes": 386118,
-  "sourceCommit": "83fc32ce856354f9fe49124515920161b1669006",
+  "version": "4.3.0-rc.1",
+  "archiveFileName": "neo-mcp-4.3.0-rc.1.tar.gz",
+  "archiveSha256": "f6f3ddb46122a3eb2f52f04cb7b0720508bfdd37370b927fb0f628dcbf4aed14",
+  "archiveBytes": 388189,
+  "sourceCommit": "5b75a4abb4bd4e0785d514bc3ebafdba5373abf8",
   "contents": [
     "dist/",
     "package.json",
@@ -42,8 +42,9 @@ lands in the following commit.
     "LICENSE"
   ],
   "toolchain": {
-    "node": ">=22",
-    "typescript": "5.9.3"
+    "node": "v22.24.0",
+    "typescript": "5.9.3",
+    "zlib": "1.4-02826db"
   }
 }
 ```
@@ -58,6 +59,10 @@ lands in the following commit.
 | `sourceCommit` | the git commit whose tree the archive was built from |
 | `contents` | the deployable surface the archive is allowed to hold |
 | `toolchain` | the toolchain the build is expected to use |
+
+## Prior release
+
+The [4.2.1 record](https://github.com/r3e-network/neo-mcp/blob/1826567/docs/RELEASE-RECORD.md) remains bound to its original source. This candidate is unpublished.
 
 ## Verification
 
