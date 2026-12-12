@@ -13,8 +13,19 @@ const packageVersion = (
   JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8')) as { version: string }
 ).version;
 
+// Rebuilds, deliberate corruption and removal all exercise a private copy.
+// A test run while developing the next version must leave existing releases
+// intact, including when the checked-in record no longer matches the source.
+let archiveDir: string;
+beforeAll(() => {
+  archiveDir = fs.mkdtempSync(path.join(os.tmpdir(), 'neo-mcp-archive-test-'));
+});
+afterAll(() => {
+  if (archiveDir) fs.rmSync(archiveDir, { recursive: true, force: true });
+});
+
 function shippedArchivePath(): string {
-  return path.join(repoRoot, 'release-artifacts', `neo-mcp-${packageVersion}.tar.gz`);
+  return path.join(archiveDir, `neo-mcp-${packageVersion}.tar.gz`);
 }
 
 interface BuildResult {
@@ -109,7 +120,7 @@ function runBuilder(args: string[], options: { fakeNow?: number } = {}): string 
     env.FAKE_NOW = String(options.fakeNow);
     env.NODE_OPTIONS = `${env.NODE_OPTIONS ?? ''} --require ${fakeNowPreload}`.trim();
   }
-  return execFileSync(process.execPath, [builderPath, ...args], {
+  return execFileSync(process.execPath, [builderPath, '--out', archiveDir, ...args], {
     cwd: repoRoot,
     encoding: 'utf8',
     env,
@@ -179,6 +190,7 @@ describe('reproducible release archive', () => {
     expect(Number.isInteger(result.bytes)).toBe(true);
     expect(result.bytes).toBeGreaterThan(0);
     expect(path.basename(result.archive)).toBe(`neo-mcp-${packageVersion}.tar.gz`);
+    expect(path.resolve(repoRoot, result.archive)).toBe(path.resolve(shippedArchivePath()));
     expect(fs.existsSync(path.join(repoRoot, result.archive))).toBe(true);
   });
 
