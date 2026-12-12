@@ -324,6 +324,18 @@ test('coalesces concurrent catalog reads and searches localized descriptions', a
   expect(global.fetch).toHaveBeenCalledTimes(2);
 });
 
+test('withdrawal follows the exact release, not an application or a digest prefix', async () => {
+  const hash = '1544d665f6e3a163a429e402754c6e8cfb2ccf4883932fcaa9e4767d4817a88a';
+  const row = { ...catalog.apps[0], appId: 'miniapp-explorer', version: '1.1.0', release_sha256: hash };
+  (global.fetch as jest.Mock).mockImplementation(async (url: string) => Response.json({
+    apps: url.includes('minigames') ? [] : [row],
+  }));
+  expect(await dispatchAppIntentTool('list_apps', {})).toMatchObject({ count: 0 });
+  clearAppIntentCatalogCache();
+  row.release_sha256 = hash.slice(0, 16) + 'f'.repeat(48);
+  expect(await dispatchAppIntentTool('list_apps', {})).toMatchObject({ count: 1 });
+});
+
 test('a failed catalog request does not poison later discovery', async () => {
   (global.fetch as jest.Mock).mockRejectedValueOnce(new Error('offline'));
   await expect(dispatchAppIntentTool('get_app_capabilities', { appId: 'demo' })).rejects.toThrow('offline');

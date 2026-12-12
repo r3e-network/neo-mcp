@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.3.0-rc.6] - 2026-12-12
+
+### Fixed
+- Exclude withdrawn MiniApp packages from intent discovery using the app ID, version and complete release digest. New builds remain eligible. The parent checkout's `scripts/miniapp-releases.mjs` regenerates the data from release manifests and matching pointers.
+- Exercise the identity generator in a temporary directory so parallel tests can import the checked-in artifact.
+
 ## [4.3.0-rc.5] - 2026-12-12
 
 ### Changed

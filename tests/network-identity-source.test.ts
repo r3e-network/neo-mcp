@@ -1,4 +1,5 @@
-import { execFileSync } from 'child_process';
+import os from 'os';
+import { execFileSync, spawnSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
 
@@ -50,41 +51,24 @@ describe('generated Neo N3 identity source', () => {
       encoding: 'utf8',
     });
 
-    const before = fs.readFileSync(artifactPath);
-    execFileSync(process.execPath, [generatorPath], { cwd: repoRoot, encoding: 'utf8' });
-    const after = fs.readFileSync(artifactPath);
-    expect(after.equals(before)).toBe(true);
-  });
-
-  test('--check fails closed when the artifact is missing', () => {
-    const backup = fs.readFileSync(artifactPath);
+    // Other suites import the generated JSON in parallel. Never rewrite or
+    // remove their source file to exercise the generator.
+    const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'neo-identity-'));
     try {
-      fs.rmSync(artifactPath);
-      let status = 0;
-      let stderr = '';
-      try {
-        execFileSync(process.execPath, [generatorPath, '--check'], {
-          cwd: repoRoot,
-          encoding: 'utf8',
-          stdio: 'pipe',
-        });
-      } catch (error) {
-        const failure = error as { status?: number; stderr?: string | Buffer };
-        status = failure.status ?? -1;
-        stderr = String(failure.stderr ?? '');
-      }
-      expect(status).not.toBe(0);
-      // the message must name the expected path, not just say "missing"
-      expect(stderr).toContain(artifactPath);
-      expect(stderr).toMatch(/missing/i);
+      const script = path.join(root, 'scripts', path.basename(generatorPath));
+      const output = path.join(root, path.relative(repoRoot, artifactPath));
+      fs.mkdirSync(path.dirname(script));
+      fs.copyFileSync(generatorPath, script);
+      const missing = spawnSync(process.execPath, [script, '--check'], { cwd: root, encoding: 'utf8' });
+      expect(missing.status).toBe(1);
+      expect(missing.stderr).toContain(output);
+      expect(missing.stderr).toMatch(/missing/i);
+      execFileSync(process.execPath, [script], { cwd: root });
+      expect(fs.readFileSync(output)).toEqual(fs.readFileSync(artifactPath));
+      execFileSync(process.execPath, [script, '--check'], { cwd: root });
     } finally {
-      fs.writeFileSync(artifactPath, backup);
+      fs.rmSync(root, { recursive: true, force: true });
     }
-    // and the restored artifact is current again
-    execFileSync(process.execPath, [generatorPath, '--check'], {
-      cwd: repoRoot,
-      encoding: 'utf8',
-    });
   });
 });
 

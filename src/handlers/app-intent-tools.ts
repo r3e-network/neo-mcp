@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import withdrawnReleaseKeys from './withdrawnReleases.json';
 import { ProtocolError, ProtocolErrorCode } from '@modelcontextprotocol/server';
 import { readBoundedJson } from '../utils/bounded-json';
 import { canonicalIntentJson, snapshotIntentParams, validateIntentParams } from './app-intent-validation';
@@ -7,6 +8,9 @@ type AppRecord = Record<string, unknown>;
 type CatalogKind = 'miniapps' | 'minigames';
 type CatalogDocument = { kind: CatalogKind; url: string; digest: string; revision: string; apps: AppRecord[] };
 
+// The public catalog predates status. Match the full immutable release
+// identity so a newly published version can appear immediately.
+const WITHDRAWN_RELEASES = new Set(withdrawnReleaseKeys);
 // The host retires these legacy IDs even while they remain in the CDN catalog.
 // Keep in sync with NeoOS host-app/lib/archived-miniapps.ts.
 const ARCHIVED_APPS = new Set([
@@ -91,7 +95,10 @@ function validateCatalogRow(raw: unknown, kind: CatalogKind): AppRecord {
   const status = str(row.status, 32).toLowerCase() || 'active';
   const archived = kind === 'miniapps' && [appId, str(row.slug, 120)].some(id =>
     ARCHIVED_APPS.has(id.toLowerCase().replace(/^miniapp-/, '')));
-  if (archived || ['disabled', 'delisted', 'retired', 'blocked', 'pending'].includes(status)) return { ...row, __appId: appId, __kind: kind, __disabled: true };
+  const withdrawn = kind === 'miniapps' && WITHDRAWN_RELEASES.has(
+    `${appId}@${str(row.version, 80)}#${str(row.release_sha256, 80).toLowerCase()}`,
+  );
+  if (archived || withdrawn || ['disabled', 'delisted', 'retired', 'blocked', 'pending'].includes(status)) return { ...row, __appId: appId, __kind: kind, __disabled: true };
   if (status !== 'active') return fail('catalog_status_invalid');
   const version = str(row.version, 80);
   if (version && !/^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$/.test(version)) return fail('catalog_version_invalid');
