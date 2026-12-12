@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.3.0-rc.2] - 2026-12-12
+
+### Added
+- N3 `query_explorer` search accepts optional `type` and `limit` (1–50). Existing keyword-only queries and Neo X search are unchanged.
+
 ## [4.3.0-rc.1] - 2026-12-12
 
 ### Changed

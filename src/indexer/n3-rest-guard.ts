@@ -273,7 +273,8 @@ function validateQueryValue(key: string, spec: QueryParamSpec, value: unknown): 
       throw new ValidationError(`Query parameter "${key}" must be a non-negative integer`);
     }
     const parsed = validateInteger(value);
-    return clampInteger(key, parsed);
+    const capped = clampInteger(key, parsed);
+    return Math.max(spec.min ?? 0, Math.min(spec.max ?? capped, capped));
   }
   if (spec.type === 'txids') {
     const rawValues = Array.isArray(value) ? value : [value];
@@ -303,6 +304,13 @@ function validateQueryValue(key: string, spec: QueryParamSpec, value: unknown): 
     throw new ValidationError(
       `Query parameter "${key}" must be 1..${MAX_QUERY_STRING_LENGTH} characters after sanitization`,
     );
+  }
+  if (spec.values) {
+    const canonical = sanitized.trim().toLowerCase();
+    if (!spec.values.includes(canonical)) {
+      throw new ValidationError(`Query parameter "${key}" must be one of ${spec.values.join(', ')}`);
+    }
+    return canonical;
   }
   return sanitized;
 }

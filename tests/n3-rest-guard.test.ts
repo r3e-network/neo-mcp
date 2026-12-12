@@ -231,6 +231,20 @@ describe('buildN3EndpointRequest — path construction (SSRF / traversal)', () =
 });
 
 describe('buildN3EndpointRequest — query-param allowlist', () => {
+  it('preserves keyword-only search and supports each N3 type', () => {
+    const search = desc('search');
+    expect(buildN3EndpointRequest(search, { q: 'Neo' })).toEqual({ path: 'search', params: { q: 'Neo' } });
+    for (const type of ['address', 'block', 'contract', 'nns', 'token', 'transaction']) {
+      expect(buildN3EndpointRequest(search, { q: 'Neo', type: type.toUpperCase(), limit: '7' }))
+        .toEqual({ path: 'search', params: { q: 'Neo', type, limit: 7 } });
+    }
+    expect(() => buildN3EndpointRequest(search, { q: 'Neo', type: 'other' })).toThrow(ValidationError);
+  });
+
+  it.each([[0, 1], [1, 1], [50, 50], [51, 50], [200, 50]])('bounds N3 search limit %i to %i', (limit, expected) => {
+    expect(buildN3EndpointRequest(desc('search'), { q: 'Neo', limit }).params).toEqual({ q: 'Neo', limit: expected });
+  });
+
   it('clamps an oversize limit to the 100 cap', () => {
     const out = buildN3EndpointRequest(desc('list_blocks'), { limit: 9999 });
     expect(out).toEqual({ path: 'blocks', params: { limit: 100 } });

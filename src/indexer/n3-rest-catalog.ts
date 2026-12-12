@@ -52,9 +52,15 @@ export interface PathParamSpec {
   type: N3PathParamType;
 }
 
+export const N3_SEARCH_TYPES = Object.freeze(['address', 'block', 'contract', 'nns', 'token', 'transaction']);
+export const N3_SEARCH_LIMIT = Object.freeze({ min: 1, max: 50 });
+
 export interface QueryParamSpec {
   type: QueryParamType;
-  /** Permitted values (unused for the current N3 catalog; kept for shape parity). */
+  /** Optional integer bounds within the global pagination caps. */
+  min?: number;
+  max?: number;
+  /** Permitted canonical lowercase strings. */
   values?: readonly string[];
   /** When true the guard rejects a call that omits this query param. Defaults to false. */
   required?: boolean;
@@ -169,8 +175,12 @@ const ENTRIES: Record<string, CatalogEntry> = {
   search: {
     pathTemplate: 'search',
     category: 'search',
-    summary: 'Global search across blocks, transactions, addresses, tokens, and contracts.',
-    queryParams: { q: { type: 'string', required: true } },
+    summary: 'Search N3 by keyword, optionally filtering by type and result count.',
+    queryParams: {
+      q: { type: 'string', required: true },
+      type: { type: 'string', values: N3_SEARCH_TYPES },
+      limit: { type: 'int', ...N3_SEARCH_LIMIT },
+    },
   },
   network_status: {
     pathTemplate: 'status',

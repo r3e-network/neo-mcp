@@ -16,7 +16,7 @@ import { WalletService } from './services/wallet-service';
 import { ContractService } from './contracts/contract-service';
 import { callTool } from './handlers/tool-handler';
 import { setupResourceHandlers } from './handlers/resource-handler';
-import { renderN3EndpointSignatures } from './indexer/n3-rest-catalog';
+import { N3_SEARCH_LIMIT, N3_SEARCH_TYPES, renderN3EndpointSignatures } from './indexer/n3-rest-catalog';
 import { X_ENDPOINT_CATALOG } from './indexer/blockscout-catalog';
 import { COLLECTION_CATALOG } from './indexer/indexer-collections';
 import {
@@ -70,6 +70,7 @@ interface WriteApprovalState {
 const TOOL_DESCRIPTION_SUPPLEMENTS: Readonly<Record<string, () => string>> = Object.freeze({
   query_explorer: () =>
     `Neo N3 endpoints (chain "n3"): ${N3_REST_ENDPOINT_SIGNATURES}. `
+    + `N3 search requires q. Optional type (${N3_SEARCH_TYPES.join(', ')}) and limit (${N3_SEARCH_LIMIT.min}..${N3_SEARCH_LIMIT.max}). `
     + `Neo X endpoints (chain "neox"): ${X_ENDPOINT_NAMES.join(', ')}.`,
   query_explorer_find: () =>
     `Collections: ${INDEXER_COLLECTION_NAMES.join(', ')}.`,
