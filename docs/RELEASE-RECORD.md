@@ -30,11 +30,11 @@ lands in the following commit.
 ```json
 {
   "package": "@r3e/neo-mcp",
-  "version": "4.3.0-rc.6",
-  "archiveFileName": "neo-mcp-4.3.0-rc.6.tar.gz",
-  "archiveSha256": "42f92614d94dfedcd71fc532c5921214611c4c4dfd52efa2b74d6402c3571bbc",
-  "archiveBytes": 395359,
-  "sourceCommit": "dbf158f99e53f9a8273af4ea92651cde28c07e5c",
+  "version": "4.3.0-rc.7",
+  "archiveFileName": "neo-mcp-4.3.0-rc.7.tar.gz",
+  "archiveSha256": "331163b0d10c59bd547aa3945bad8bc0eb8fa568f1dfe978509333ead9cc938c",
+  "archiveBytes": 396040,
+  "sourceCommit": "407bcc9440fede3228a0e7c89a0c48d567c05e26",
   "contents": [
     "dist/",
     "package.json",
