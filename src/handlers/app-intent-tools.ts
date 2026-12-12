@@ -326,23 +326,75 @@ function normalizeInput(input: AppRecord): { appId: string; action?: string; net
   return { appId, action, network, params, walletAddress };
 }
 
+// The cache follows the lifetime of each validated catalog revision. Never
+// cache output rows: SDK callers can mutate them after dispatch.
+const searchFields = new WeakMap<AppRecord, string[]>();
+
+function matchesCatalogText(app: AppRecord, query: string): boolean {
+  if (!query) return true;
+  let fields = searchFields.get(app);
+  if (!fields) {
+    const manifest = obj(app.manifest);
+    const names = ['name', 'description'].flatMap(key =>
+      ['', '_zh', '_fr', '_ja', '_ko'].map(suffix => app[key + suffix] ?? manifest[key + suffix]));
+    fields = [appIdOf(app), app.slug, app.category, ...names, ...list(app.tags)]
+      .filter((value): value is string => typeof value === 'string')
+      .map(value => str(value, 800).normalize('NFC').toLowerCase());
+    searchFields.set(app, fields);
+  }
+  return fields.some(field => field.includes(query));
+}
+
+function discoveryRow(app: AppRecord) {
+  return {
+    appId: appIdOf(app), kind: appKindOf(app), name: str(app.name) || appIdOf(app),
+    description: str(app.description), version: str(app.version) || null,
+    category: str(app.category) || 'utility', supportedNetworks: appNetworksOf(app),
+    capabilityCount: Array.isArray(app.intent_capabilities) ? app.intent_capabilities.length : null,
+    skillCount: Array.isArray(app.skills) ? app.skills.length : null,
+    capabilitySource: Array.isArray(app.intent_capabilities)
+      ? str(app.intent_capability_source, 64) || 'declared' : 'deferred-manifest-or-safe-default',
+  };
+}
+
+async function listApps(input: AppRecord): Promise<Record<string, unknown>> {
+  const { kind } = input;
+  if (kind !== undefined && kind !== 'miniapps' && kind !== 'minigames') fail('catalog_kind_invalid');
+  const network = input.network === undefined ? undefined : str(input.network, 40);
+  if (network !== undefined && !NETWORKS.has(network)) fail('network_invalid');
+  const query = str(input.query, 120).normalize('NFC').toLowerCase();
+  const category = str(input.category, 80).toLowerCase();
+  const paged = input.limit !== undefined || input.offset !== undefined;
+  const limit = input.limit === undefined ? 20 : input.limit;
+  const offset = input.offset === undefined ? 0 : input.offset;
+  if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1 || limit > 50) fail('catalog_limit_invalid');
+  if (typeof offset !== 'number' || !Number.isInteger(offset) || offset < 0 || offset > 4000) fail('catalog_offset_invalid');
+
+  // An explicit kind is independent of the other catalog's availability.
+  const single = kind ? await loadCatalog(kind) : null;
+  const { apps, catalogs } = single ? { apps: single.apps, catalogs: [single] } : await loadApps(true);
+  const rows: ReturnType<typeof discoveryRow>[] = [];
+  let count = 0;
+  for (const app of apps) {
+    if (category && str(app.category, 80).toLowerCase() !== category) continue;
+    if (network && !appNetworksOf(app).includes(network)) continue;
+    if (!matchesCatalogText(app, query)) continue;
+    if (count >= offset && (!paged || rows.length < limit)) rows.push(discoveryRow(app));
+    count++;
+  }
+  return {
+    schemaVersion: 1, intentSchemaVersion: 'neoos.intent-capabilities/v1', skillSchemaVersion: 'neoos.skill-manifest/v1',
+    count, ...(paged ? { offset, limit, nextOffset: offset + rows.length < count ? offset + rows.length : null } : {}),
+    catalogs: catalogs.map(({ kind, revision, digest }) => ({ kind, revision, digest })),
+    apps: rows,
+  };
+}
+
 export const APP_INTENT_TOOLS = new Set(['list_apps', 'list_skills', 'get_app_capabilities', 'draft_app_intent']);
 
 export async function dispatchAppIntentTool(name: string, input: AppRecord): Promise<Record<string, unknown>> {
   if (!APP_INTENT_TOOLS.has(name)) fail('unknown_app_intent_tool');
-  if (name === 'list_apps') {
-    const { apps, catalogs } = await loadApps(true);
-    const query = str(input.query, 120).toLowerCase(); const category = str(input.category, 80).toLowerCase(); const network = input.network === undefined ? undefined : str(input.network, 40);
-    if (network && !NETWORKS.has(network)) fail('network_invalid');
-    const filtered = apps.filter((app) => {
-      if (category && str(app.category, 80).toLowerCase() !== category) return false;
-      if (network && !appNetworksOf(app).includes(network)) return false;
-      if (!query) return true;
-      return [appIdOf(app), app.name, app.name_zh, app.description, app.description_zh, ...list(app.tags)]
-        .some((field) => str(field, 800).toLowerCase().includes(query));
-    });
-    return { schemaVersion: 1, intentSchemaVersion: 'neoos.intent-capabilities/v1', skillSchemaVersion: 'neoos.skill-manifest/v1', count: filtered.length, catalogs: catalogs.map((catalog) => ({ kind: catalog.kind, revision: catalog.revision, digest: catalog.digest })), apps: filtered.map((app) => ({ appId: appIdOf(app), kind: appKindOf(app), name: str(app.name) || appIdOf(app), description: str(app.description), version: str(app.version) || null, category: str(app.category) || 'utility', supportedNetworks: appNetworksOf(app), capabilityCount: Array.isArray(app.intent_capabilities) ? app.intent_capabilities.length : null, skillCount: Array.isArray(app.skills) ? app.skills.length : null, capabilitySource: Array.isArray(app.intent_capabilities) ? str(app.intent_capability_source, 64) || 'declared' : 'deferred-manifest-or-safe-default' })) };
-  }
+  if (name === 'list_apps') return listApps(input);
 
   if (name === 'list_skills') {
     const requestedAppId = input.appId === undefined ? '' : str(input.appId, 200);

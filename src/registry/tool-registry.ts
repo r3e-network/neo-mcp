@@ -174,7 +174,10 @@ const SPECS: PublicToolSpec[] = [
     name: 'list_apps',
     description: 'List published NeoOS MiniApps and MiniGames from the trusted catalogs. Read-only discovery for natural-language app intents.',
     inputSchema: {
-      query: z.string().max(120).optional().describe('Name, tag, or description filter'),
+      kind: z.enum(['miniapps', 'minigames']).optional().describe('Search only one catalog when the type is known'),
+      limit: z.number().int().min(1).max(50).optional().describe('Page size. Start with 8 for discovery. Omit both limit and offset for the complete list.'),
+      offset: z.number().int().min(0).max(4000).optional().describe('Continue with nextOffset for the same filters and catalog revisions. Null nextOffset means done.'),
+      query: z.string().max(120).optional().describe('ID, name, tag, category or description in any catalog language'),
       category: z.string().max(80).optional().describe('App category filter'),
       network: z.enum(['neo-n3-mainnet', 'neo-n3-testnet', 'neo-x-mainnet', 'neo-x-testnet']).optional().describe('Only apps supporting this network'),
     },

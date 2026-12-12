@@ -12,9 +12,15 @@
 
 The two HTTP servers are unrelated and configured separately. See [Remote MCP 2026 HTTP](#remote-mcp-2026-http) and [docs/remote-mcp-transport.md](./docs/remote-mcp-transport.md).
 
-Current version: `4.3.0-rc.2`. Node.js `>=22` is required. Version 4 speaks only
+Current version: `4.3.0-rc.3`. Node.js `>=22` is required. Version 4 speaks only
 MCP `2026-07-28`; clients using the removed initialization/session protocol are
 rejected rather than downgraded.
+
+## Browse the NeoOS catalogs
+
+Use `list_apps` with `{"kind":"minigames","network":"neo-n3-testnet","limit":8}` to start a small page. The optional `kind` selects `miniapps` or `minigames`. Search matches IDs, names, descriptions, categories, slugs and tags, including localized text.
+
+`count` covers all matches. Pass `nextOffset` as `offset` with the same filters until it is null. Page size is 1–50 and defaults to 20 when only the offset is supplied. Omitting both controls keeps the complete list. Restart paging when a catalog digest changes. Catalog support declarations do not guarantee live runtime availability.
 
 ## Quick Start
 

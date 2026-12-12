@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.3.0-rc.3] - 2026-12-12
+
+### Added
+- Optional catalog selection and pagination in `list_apps`. Filtering precedes pagination and existing unpaged calls keep their response shape.
+- Discovery now searches localized names and descriptions in English, Chinese, French, Japanese and Korean when supplied.
+
 ## [4.3.0-rc.2] - 2026-12-12
 
 ### Added

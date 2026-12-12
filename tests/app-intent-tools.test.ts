@@ -329,3 +329,35 @@ test('a failed catalog request does not poison later discovery', async () => {
   await expect(dispatchAppIntentTool('get_app_capabilities', { appId: 'demo' })).rejects.toThrow('offline');
   await expect(dispatchAppIntentTool('get_app_capabilities', { appId: 'demo' })).resolves.toMatchObject({ appId: 'demo' });
 });
+
+test('catalog pagination follows filtering and leaves legacy discovery unpaged', async () => {
+  (global.fetch as jest.Mock).mockImplementation(async (url: string) => Response.json({
+    apps: url.includes('minigames') ? Array.from({ length: 6 }, (_, i) => ({
+      app_id: 'game-' + i, name: 'Test', name_ja: '星のゲーム', description_fr: 'Café',
+      category: 'puzzle', supported_networks: [i % 2 ? 'neo-n3-testnet' : 'neo-x-mainnet'],
+    })) : catalog.apps,
+  }));
+  const filter = { kind: 'minigames', limit: 2, category: 'Puzzle', network: 'neo-n3-testnet', query: '星' };
+  expect(await dispatchAppIntentTool('list_apps', filter)).toMatchObject({
+    count: 3, nextOffset: 2, offset: 0, apps: [{ appId: 'game-1' }, { appId: 'game-3' }],
+  });
+  expect(await dispatchAppIntentTool('list_apps', { ...filter, offset: 2 })).toMatchObject({
+    count: 3, nextOffset: null, apps: [{ appId: 'game-5' }],
+  });
+  expect(await dispatchAppIntentTool('list_apps', { ...filter, offset: 4 })).toMatchObject({
+    count: 3, nextOffset: null, apps: [],
+  });
+  expect(global.fetch).toHaveBeenCalledTimes(1);
+  expect(await dispatchAppIntentTool('list_apps', { query: 'cafe\u0301' })).toMatchObject({ count: 6 });
+  const full = await dispatchAppIntentTool('list_apps', {});
+  expect(full.apps).toHaveLength(7);
+  expect(full).not.toHaveProperty('nextOffset');
+  expect(global.fetch).toHaveBeenCalledTimes(2);
+});
+
+test.each([{ limit: 0 }, { limit: 51 }, { offset: 0.1 }, { offset: -1 }, { offset: 4001 }, { kind: 'game' }])(
+  'rejects invalid list arguments before reading the catalogs %j', async input => {
+    await expect(dispatchAppIntentTool('list_apps', input)).rejects.toThrow();
+    expect(global.fetch).not.toHaveBeenCalled();
+  },
+);
