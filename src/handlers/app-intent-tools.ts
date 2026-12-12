@@ -393,6 +393,38 @@ function discoveryRow(app: AppRecord) {
   };
 }
 
+// Match once per catalog revision, then page over the ordered matches.
+// Single-kind arrays and the combined array have separate lifetimes. A
+// successful 304 keeps them, while a new publication gets a new array.
+// Store only a bounded set of filter digests and internal row references.
+const filteredRows = new WeakMap<AppRecord[], Map<string, AppRecord[]>>();
+const MAX_CATALOG_FILTERS = 16;
+
+function selectApps(apps: AppRecord[], query: string, category: string, network?: string): AppRecord[] {
+  if (!query && !category && !network) return apps;
+  let filters = filteredRows.get(apps);
+  if (!filters) {
+    filters = new Map();
+    filteredRows.set(apps, filters);
+  }
+  const key = createHash('sha256').update(JSON.stringify([query, category, network])).digest('hex');
+  let matches = filters.get(key);
+  if (matches) {
+    filters.delete(key);
+  } else {
+    matches = apps.filter(app =>
+      (!category || str(app.category, 80).toLowerCase() === category) &&
+      (!network || appNetworksOf(app).includes(network)) &&
+      matchesCatalogText(app, query));
+    if (filters.size >= MAX_CATALOG_FILTERS) {
+      const oldest = filters.keys().next();
+      if (!oldest.done) filters.delete(oldest.value);
+    }
+  }
+  filters.set(key, matches);
+  return matches;
+}
+
 async function listApps(input: AppRecord): Promise<Record<string, unknown>> {
   const { kind } = input;
   if (kind !== undefined && kind !== 'miniapps' && kind !== 'minigames') fail('catalog_kind_invalid');
@@ -409,22 +441,11 @@ async function listApps(input: AppRecord): Promise<Record<string, unknown>> {
   // An explicit kind is independent of the other catalog's availability.
   const single = kind ? await loadCatalog(kind) : null;
   const { apps, catalogs } = single ? { apps: single.apps, catalogs: [single] } : await loadApps();
-  let count = 0;
+  const selected = selectApps(apps, query, category, network);
+  const count = selected.length;
+  const end = paged ? Math.min(count, offset + limit) : count;
   const rows: ReturnType<typeof discoveryRow>[] = [];
-  if (!query && !category && !network) {
-    // The validated array already contains exactly the eligible rows.
-    count = apps.length;
-    const end = paged ? Math.min(count, offset + limit) : count;
-    for (let i = offset; i < end; i++) rows.push(discoveryRow(apps[i]));
-  } else {
-    for (const app of apps) {
-      if (category && str(app.category, 80).toLowerCase() !== category) continue;
-      if (network && !appNetworksOf(app).includes(network)) continue;
-      if (!matchesCatalogText(app, query)) continue;
-      if (count >= offset && (!paged || rows.length < limit)) rows.push(discoveryRow(app));
-      count++;
-    }
-  }
+  for (let i = offset; i < end; i++) rows.push(discoveryRow(selected[i]));
   return {
     schemaVersion: 1, intentSchemaVersion: 'neoos.intent-capabilities/v1', skillSchemaVersion: 'neoos.skill-manifest/v1',
     count, ...(paged ? { offset, limit, nextOffset: offset + rows.length < count ? offset + rows.length : null } : {}),

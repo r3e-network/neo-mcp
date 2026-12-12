@@ -415,3 +415,35 @@ test('an unmatched 304 cannot promote an expired publication', async () => {
     await expect(list()).resolves.toMatchObject({ count: 0, apps: [] });
   } finally { clock.mockRestore(); }
 });
+
+test('filtered pages stay isolated across readers, kind, eviction and publication changes', async () => {
+  const clock = jest.spyOn(Date, 'now').mockReturnValue(1000);
+  let published = true;
+  (global.fetch as jest.Mock).mockImplementation(async (url: string) => {
+    const game = url.includes('minigames');
+    return Response.json({ apps: [
+      { app_id: game ? 'one-game' : 'one-app', name: 'Café', supported_networks: ['neo-n3-mainnet'],
+        status: game && !published ? 'delisted' : 'active' },
+    ] });
+  });
+  const input = { query: 'café', network: 'neo-n3-mainnet', limit: 1 };
+  const find = (opts = {}) => dispatchAppIntentTool('list_apps', { ...input, ...opts });
+  try {
+    const first = await find();
+    (first.apps as { supportedNetworks: string[] }[])[0].supportedNetworks.length = 0;
+    expect(await find()).toMatchObject({ count: 2, apps: [{ appId: 'one-app', supportedNetworks: ['neo-n3-mainnet'] }] });
+    expect(await find({ offset: 1 })).toMatchObject({ count: 2, apps: [{ appId: 'one-game' }] });
+    expect(await find({ kind: 'minigames' })).toMatchObject({ count: 1, apps: [{ appId: 'one-game' }] });
+    expect(await find({ network: 'neo-n3-testnet' })).toMatchObject({ count: 0 });
+    for (let i = 0; i < 32; i++) await find({ category: 'other-' + i });
+    expect(await find({ query: 'CAFE\u0301' })).toMatchObject({ count: 2 });
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+    published = false;
+    clock.mockReturnValue(62000);
+    expect(await find()).toMatchObject({ count: 1, nextOffset: null, apps: [{ appId: 'one-app' }] });
+    expect(await find({ kind: 'minigames' })).toMatchObject({ count: 0, apps: [] });
+    expect(global.fetch).toHaveBeenCalledTimes(4);
+  } finally {
+    clock.mockRestore();
+  }
+});

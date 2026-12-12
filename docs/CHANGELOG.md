@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.3.0-rc.14] - 2026-12-13
+
+### Changed
+- Reuse up to 16 filtered lists per catalog revision in `list_apps`. Preserve ordering and pagination on repeated searches and discard matches when a catalog changes.
+
 ## [4.3.0-rc.13] - 2026-12-13
 
 ### Changed
