@@ -406,8 +406,9 @@ const SPECS: PublicToolSpec[] = [
   {
     name: 'get_transaction_status',
     description:
-      'Get the confirmation status of a transaction: whether it is known, confirmed, and '
-      + 'whether execution succeeded (with the revert/fault reason when it did not).',
+      'Read transaction inclusion (unknown, pending or confirmed) separately from execution. '
+      + 'succeeded is true on success, false on revert/fault, null when execution is unknown. '
+      + 'Confirmations can be null if the chain tip is unavailable.',
     inputSchema: {
       ...chainField(CHAINS),
       hash: z.string().describe('Transaction hash (0x + 64 hex)'),

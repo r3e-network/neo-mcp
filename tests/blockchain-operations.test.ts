@@ -531,11 +531,11 @@ describe('Blockchain Operations', () => {
   });
 
   describe('edge cases', () => {
-    test('should handle empty responses', async () => {
+    test('rejects an empty count instead of reporting the genesis block', async () => {
       const mockRpcClient = neoService['rpcClient'];
       mockRpcClient.getBlockCount = jest.fn().mockResolvedValue(null);
 
-      const result = await neoService.getBlockchainInfo(); expect(result).toBeDefined();
+      await expect(neoService.getBlockchainInfo()).rejects.toThrow('Failed to get blockchain info: Invalid N3 block count');
     });
 
     test('should handle malformed responses', async () => {

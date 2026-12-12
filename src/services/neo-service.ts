@@ -175,7 +175,7 @@ export class NeoService {
       // after the other made this tool cost the sum of two RPC budgets, so a single
       // slow seed was paid for twice; overlapping them costs the slower of the two.
       const [blockCount, validators] = await Promise.all([
-        this.withRpcDeadline(() => this.rpcClient.getBlockCount()),
+        this.readBlockCount(),
         this.getValidatorsOrEmpty(),
       ]);
 
@@ -1436,13 +1436,19 @@ export class NeoService {
     }
   }
 
+  private async readBlockCount(): Promise<number> {
+    const count = await this.withRpcDeadline(() => this.rpcClient.getBlockCount());
+    if (!Number.isInteger(count) || count < 1 || count > 0xffffffff) throw new Error('Invalid N3 block count');
+    return count;
+  }
+
   /**
    * Get the blockchain's block count (latest block height plus one).
    * @returns The current block count.
    */
   async getBlockCount(): Promise<number> {
     try {
-      return await this.withRpcDeadline(() => this.rpcClient.getBlockCount());
+      return await this.readBlockCount();
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error';
       throw new Error(`Failed to get block count: ${errorMessage}`);

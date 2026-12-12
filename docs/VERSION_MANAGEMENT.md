@@ -2,7 +2,7 @@
 
 Neo MCP follows [Semantic Versioning](https://semver.org/) using `MAJOR.MINOR.PATCH`.
 
-Current version: `4.2.1`.
+Current version: `4.3.0-rc.1`.
 
 ## Version Source
 
@@ -82,7 +82,7 @@ Publishing the GitHub release triggers the npm and Docker publishing jobs. A pus
 
 `scripts/build-release-archive.mjs` builds a deterministic tar.gz of the deployable
 surface (`dist/**`, `package.json`, `README.md`, `LICENSE`) and prints one JSON line
-naming the archive, its SHA-256, and its byte length. Paths are sorted, tar headers are
+naming the archive, its SHA-256, and its byte length. Use the official Node 22 or 24 binary from the CI matrix for archive verification. Distribution builds linked against a different zlib can emit different compressed bytes. Record the Node and zlib versions used for each candidate. Paths are sorted, tar headers are
 normalized (zero mtimes, uid/gid 0), and the gzip container carries no timestamp, so two
 builds of the same bytes produce the same hash.
 

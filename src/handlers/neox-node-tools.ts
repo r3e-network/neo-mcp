@@ -78,7 +78,7 @@ function hexToNumber(value: unknown, label: string): number {
 }
 
 function hexToBigInt(value: unknown, label: string): bigint {
-  if (typeof value === 'number' && Number.isInteger(value) && value >= 0) {
+  if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) {
     return BigInt(value);
   }
   if (typeof value !== 'string' || !/^0x[0-9a-fA-F]+$/.test(value)) {
@@ -285,33 +285,47 @@ async function handleGetTransactionStatus(
     fetchImpl,
   );
 
-  if (receipt === null || receipt === undefined) {
-    // No receipt means either "in the mempool" or "never seen". Only a pool
-    // lookup separates the two, and the difference matters: one is worth
-    // waiting on, the other means the hash is wrong.
-    const pooled = await neoxNodeCall<Record<string, unknown> | null>(
-      network,
-      'eth_getTransactionByHash',
-      [hash],
-      undefined,
-      fetchImpl,
+  let inclusion: Record<string, unknown>;
+  if (receipt == null) {
+    // The node can mine the transaction between these two reads. A matching
+    // mined lookup establishes inclusion, but cannot establish execution.
+    const tx = await neoxNodeCall<Record<string, unknown> | null>(
+      network, 'eth_getTransactionByHash', [hash], undefined, fetchImpl,
     );
-    const known = pooled !== null && pooled !== undefined;
-    return createSuccessResponse({
-      chain: 'neox',
-      network: reportedNetwork(input),
-      hash,
-      status: known ? 'pending' : 'unknown',
-      succeeded: false,
-      confirmations: 0,
-    });
+    if (tx != null && (typeof tx.hash !== 'string' || tx.hash.toLowerCase() !== hash.toLowerCase())) {
+      throw new ValidationError('Node returned an inconsistent transaction lookup');
+    }
+    if (tx == null || (tx.blockNumber == null && tx.blockHash == null)) {
+      return createSuccessResponse({
+        chain: 'neox',
+        network: reportedNetwork(input),
+        hash,
+        status: tx == null ? 'unknown' : 'pending',
+        succeeded: null,
+        confirmations: 0,
+      });
+    }
+    inclusion = tx;
+  } else {
+    if (typeof receipt.transactionHash !== 'string' || receipt.transactionHash.toLowerCase() !== hash.toLowerCase()) {
+      throw new ValidationError('Node returned an inconsistent receipt transaction hash');
+    }
+    inclusion = receipt;
   }
 
-  const blockNumber = hexToNumber(receipt.blockNumber, 'block number');
-  const tip = hexToNumber(
-    await neoxNodeCall<string>(network, 'eth_blockNumber', [], undefined, fetchImpl),
-    'block number',
-  );
+  const blockNumber = hexToNumber(inclusion.blockNumber, 'block number');
+  const blockHash = inclusion.blockHash == null ? null : validateEvmHash(inclusion.blockHash as string);
+  const status = receipt?.status == null ? null : hexToBigInt(receipt.status, 'receipt status');
+  let confirmations: number | null = null;
+  try {
+    const tip = hexToNumber(
+      await neoxNodeCall<string>(network, 'eth_blockNumber', [], undefined, fetchImpl),
+      'block number',
+    );
+    if (tip >= blockNumber && Number.isSafeInteger(tip - blockNumber + 1)) confirmations = tip - blockNumber + 1;
+  } catch {
+    // A tip outage does not invalidate the receipt or its execution outcome.
+  }
   return createSuccessResponse({
     chain: 'neox',
     network: reportedNetwork(input),
@@ -319,11 +333,11 @@ async function handleGetTransactionStatus(
     status: 'confirmed',
     // An EVM receipt status of 0x0 means the transaction was mined but
     // reverted: confirmed on chain, unsuccessful in effect.
-    succeeded: hexToBigInt(receipt.status, 'receipt status') === 1n,
+    succeeded: status === 1n ? true : status === 0n ? false : null,
     blockNumber,
-    blockHash: receipt.blockHash,
-    confirmations: Math.max(0, tip - blockNumber + 1),
-    gasUsed: hexToDecimalString(receipt.gasUsed, 'gas used'),
+    blockHash,
+    confirmations,
+    gasUsed: receipt?.gasUsed == null ? null : hexToDecimalString(receipt.gasUsed, 'gas used'),
   });
 }
 

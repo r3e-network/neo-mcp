@@ -140,7 +140,7 @@ describe('handleN3TransactionStatus', () => {
 
     expect(result).toMatchObject({
       status: 'pending',
-      succeeded: false,
+      succeeded: null,
       confirmations: 0,
     });
     expect(result.vmState).toBeNull();
@@ -161,7 +161,7 @@ describe('handleN3TransactionStatus', () => {
 
     expect(result).toMatchObject({
       status: 'unknown',
-      succeeded: false,
+      succeeded: null,
       confirmations: 0,
     });
     expect(calls.getApplicationLog).toEqual([]);
@@ -215,5 +215,67 @@ describe('handleN3TransactionStatus', () => {
 
     expect(errorTextOf(await handleN3TransactionStatus({ hash: 'nope' }, service))).toMatch(/hash/i);
     expect(calls.getTransaction).toEqual([]);
+  });
+});
+
+describe('transaction execution evidence', () => {
+  const transaction = { hash: HASH, blockhash: BLOCK_HASH, confirmations: 3 };
+  it.each([
+    [[{ trigger: 'Verification', vmstate: 'HALT' }, { trigger: 'Application', vmstate: 'FAULT' }], false],
+    [[{ trigger: 'Verification', vmstate: 'HALT' }], null],
+    [[{ vmstate: 'NONE' }], null],
+    [[{ vmstate: 'HALT, BREAK' }], true],
+  ] as const)('uses application evidence for %j', async (executions, expected) => {
+    const { service } = serviceStub({ transaction, applicationLog: { executions } });
+    expect(resultOf(await handleN3TransactionStatus({ hash: HASH }, service)).succeeded).toBe(expected);
+  });
+
+  it('uses the supplied height and rejects an unrelated log', async () => {
+    const { service, calls } = serviceStub({ transaction: { ...transaction, blockindex: '103' },
+      applicationLog: { txid: BLOCK_HASH, executions: [{ vmstate: 'HALT' }] } });
+    expect(resultOf(await handleN3TransactionStatus({ hash: HASH }, service))).toMatchObject({
+      status: 'confirmed', blockNumber: 103, succeeded: null, applicationLogError: 'Application log unavailable',
+    });
+    expect(calls.getBlockCount).toBe(0);
+  });
+
+  it('starts independent reads concurrently', async () => {
+    const { service, calls } = serviceStub({ transaction, applicationLog: { vmstate: 'HALT' } });
+    let release!: (n: number) => void;
+    service.getBlockCount = () => new Promise<number>(resolve => { release = resolve; });
+    const pending = handleN3TransactionStatus({ hash: HASH }, service);
+    await Promise.resolve();
+    expect(calls.getApplicationLog).toEqual([HASH]);
+    release(10);
+    expect(resultOf(await pending)).toMatchObject({ blockNumber: 7, succeeded: true });
+  });
+
+  it.each(['Method not found', 'Invalid params', 'Endpoint does not exist'])('surfaces node failures (%s)', async message => {
+    const { service } = serviceStub({ transaction: () => { throw new Error(message); } });
+    expect(errorTextOf(await handleN3TransactionStatus({ hash: HASH }, service))).toBeTruthy();
+  });
+});
+
+describe('Neo N3 partial responses', () => {
+  it('reports inclusion at genesis without inventing zero confirmations', async () => {
+    const { service } = serviceStub({ transaction: { hash: HASH, blockIndex: 0 },
+      applicationLog: { txid: HASH, vmstate: 'HALT' } });
+    expect(resultOf(await handleN3TransactionStatus({ hash: HASH }, service))).toMatchObject({
+      status: 'confirmed', blockNumber: 0, blockHash: null, succeeded: true, confirmations: null,
+    });
+  });
+
+  it.each([{ unrelated: true }, { hash: HASH, txid: BLOCK_HASH }, { hash: HASH, blockhash: ' ' }])(
+    'rejects incomplete or conflicting transaction evidence: %j', async transaction => {
+      const { service } = serviceStub({ transaction });
+      expect(errorTextOf(await handleN3TransactionStatus({ hash: HASH }, service))).toBeTruthy();
+    },
+  );
+
+  it('keeps a known inclusion when the node omits its block hash', async () => {
+    const { service } = serviceStub({ transaction: { hash: HASH, confirmations: 2 }, blockCount: 100 });
+    expect(resultOf(await handleN3TransactionStatus({ hash: HASH }, service))).toMatchObject({
+      status: 'confirmed', blockNumber: 98, succeeded: null, confirmations: 2,
+    });
   });
 });

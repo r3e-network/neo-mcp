@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.3.0-rc.1] - 2026-12-12
+
+### Changed
+- Separate transaction inclusion from execution on Neo N3 and Neo X. Pending and unknown outcomes now return `succeeded: null`. Callers should test for explicit booleans.
+- Handle partial receipts and transactions mined between node reads. Preserve known outcomes when the chain tip is unavailable.
+- Validate transaction identity and N3 block counts. Use application execution evidence instead of verification results.
+- Coalesce concurrent app discovery, filter archived entries and check active catalog identities.
+
 ## [4.2.1] - 2026-10-26
 
 ### Security

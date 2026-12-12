@@ -331,7 +331,7 @@ describe('x_node_get_transaction_status', () => {
       await dispatchNeoxNodeTool('x_node_get_transaction_status', { hash }, pending.fetchImpl as never),
     );
     expect(pendingResult.status).toBe('pending');
-    expect(pendingResult.succeeded).toBe(false);
+    expect(pendingResult.succeeded).toBeNull();
     expect(pendingResult.confirmations).toBe(0);
 
     const unknown = rpcStub({
@@ -342,6 +342,7 @@ describe('x_node_get_transaction_status', () => {
       await dispatchNeoxNodeTool('x_node_get_transaction_status', { hash }, unknown.fetchImpl as never),
     );
     expect(unknownResult.status).toBe('unknown');
+    expect(unknownResult.succeeded).toBeNull();
   });
 });
 
@@ -420,5 +421,49 @@ describe('x_node_call_contract', () => {
       errorTextOf(await dispatchNeoxNodeTool('x_node_call_contract', { contract, data }, fetchImpl as never)),
     ).toMatch(/131072.*byte/i);
     expect(fetchImpl).not.toHaveBeenCalled();
+  });
+});
+
+test.each([['0x1', '0x2', true], ['0x2', null, null], [null, '0x3', null]])(
+  'keeps receipt status %s independent of a missing or lagging tip %s', async (status, tip, succeeded) => {
+    const hash = '0x' + '11'.repeat(32);
+    const { fetchImpl } = rpcStub({
+      eth_getTransactionReceipt: { transactionHash: hash, blockNumber: '0x5', status, gasUsed: '0x01' },
+      eth_blockNumber: tip,
+    });
+    const result = resultOf(await dispatchNeoxNodeTool('x_node_get_transaction_status', { hash }, fetchImpl as never));
+    expect(result).toMatchObject({ status: 'confirmed', confirmations: null, succeeded });
+  },
+);
+
+describe('Neo X inclusion evidence', () => {
+  const hash = '0x' + '43'.repeat(32);
+  const blockHash = '0x' + '36'.repeat(32);
+  const query = (answers: Record<string, unknown>) => dispatchNeoxNodeTool(
+    'x_node_get_transaction_status', { hash }, rpcStub(answers).fetchImpl as never,
+  );
+
+  test('a transaction mined between lookups is included even while its receipt is unavailable', async () => {
+    const result = resultOf(await query({
+      eth_getTransactionReceipt: null,
+      eth_getTransactionByHash: { hash, blockHash, blockNumber: '0x0' },
+      eth_blockNumber: '0x1',
+    }));
+    expect(result).toMatchObject({ hash, status: 'confirmed', blockHash, blockNumber: 0,
+      confirmations: 2, succeeded: null, gasUsed: null });
+  });
+
+  test.each([{}, [], { hash: blockHash }, { hash, blockHash, blockNumber: null }])(
+    'does not label an inconsistent lookup pending: %j', async transaction => {
+      expect(errorTextOf(await query({ eth_getTransactionReceipt: null,
+        eth_getTransactionByHash: transaction }))).toBeTruthy();
+    },
+  );
+
+  test('a missing optional gas field preserves the execution result', async () => {
+    expect(resultOf(await query({
+      eth_getTransactionReceipt: { transactionHash: hash, blockNumber: '0x2', status: '0x0', blockHash },
+      eth_blockNumber: '0x3',
+    }))).toMatchObject({ status: 'confirmed', succeeded: false, gasUsed: null, confirmations: 2 });
   });
 });

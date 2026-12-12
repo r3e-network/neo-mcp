@@ -71,7 +71,7 @@ test('rejects an oversized catalog before parsing it', async () => {
 });
 
 test('rejects a malformed catalog instead of reporting an empty app fleet', async () => {
-  (global.fetch as jest.Mock).mockResolvedValue(new Response(JSON.stringify({ error: 'unavailable' })));
+  (global.fetch as jest.Mock).mockImplementation(async () => Response.json({ error: 'unavailable' }));
   await expect(dispatchAppIntentTool('list_apps', {})).rejects.toThrow('catalog_invalid_apps');
 });
 
@@ -305,4 +305,27 @@ test('does not reuse a manifest cached for a different application', async () =>
   });
   await expect(dispatchAppIntentTool('get_app_capabilities', { appId: 'minigame-one' })).resolves.toMatchObject({ appId: 'minigame-one' });
   await expect(dispatchAppIntentTool('get_app_capabilities', { appId: 'minigame-two' })).rejects.toThrow('manifest_app_id_mismatch');
+});
+
+test('coalesces concurrent catalog reads and searches localized descriptions', async () => {
+  (global.fetch as jest.Mock).mockImplementation(async (url: string) => Response.json({
+    apps: url.includes('minigames') ? [] : [
+      { ...catalog.apps[0], description_zh: '链上查询' },
+      { appId: 'miniapp-neo-convert' }, { appId: 'miniapp-gas-sponsor', status: 'active' },
+      ...['delisted', 'pending', 'blocked', 'retired'].map(status => ({ appId: status, status })),
+    ],
+  }));
+  const [localized, all] = await Promise.all([
+    dispatchAppIntentTool('list_apps', { query: '链上查询' }),
+    dispatchAppIntentTool('list_apps', {}),
+  ]);
+  expect(localized).toMatchObject({ count: 1, apps: [{ appId: 'demo' }] });
+  expect(all).toMatchObject({ count: 1 });
+  expect(global.fetch).toHaveBeenCalledTimes(2);
+});
+
+test('a failed catalog request does not poison later discovery', async () => {
+  (global.fetch as jest.Mock).mockRejectedValueOnce(new Error('offline'));
+  await expect(dispatchAppIntentTool('get_app_capabilities', { appId: 'demo' })).rejects.toThrow('offline');
+  await expect(dispatchAppIntentTool('get_app_capabilities', { appId: 'demo' })).resolves.toMatchObject({ appId: 'demo' });
 });

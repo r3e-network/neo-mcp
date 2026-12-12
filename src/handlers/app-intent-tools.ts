@@ -7,6 +7,12 @@ type AppRecord = Record<string, unknown>;
 type CatalogKind = 'miniapps' | 'minigames';
 type CatalogDocument = { kind: CatalogKind; url: string; digest: string; revision: string; apps: AppRecord[] };
 
+// The host retires these legacy IDs even while they remain in the CDN catalog.
+// Keep in sync with NeoOS host-app/lib/archived-miniapps.ts.
+const ARCHIVED_APPS = new Set([
+  'neoburger', 'neo-burger', 'flamingo', 'flaminggo',
+  'secretvote', 'secret-vote', 'neo-convert', 'gas-sponsor',
+]);
 const NETWORKS = new Set(['neo-n3-mainnet', 'neo-n3-testnet', 'neo-x-mainnet', 'neo-x-testnet']);
 const APP_ID = /^[a-z0-9][a-z0-9._-]{0,199}$/i;
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -29,6 +35,7 @@ const TRUSTED_HOSTS = new Set(['cdn.neoos.network', 'neoos.network', 'localhost'
 const RELEASE_HOSTS = new Set(['cdn.neoos.network', 'neoos.network', 'localhost', '127.0.0.1', '::1']);
 const SAFE_DEFAULT_SCHEMA = Object.freeze({ type: 'object', additionalProperties: false });
 
+let pendingCatalogs = new Map<CatalogKind, Promise<CatalogDocument>>();
 let cachedCatalogs = new Map<CatalogKind, { document: CatalogDocument; expiresAt: number }>();
 let manifestCache = new Map<string, { manifest: AppRecord; expiresAt: number }>();
 
@@ -82,7 +89,9 @@ function validateCatalogRow(raw: unknown, kind: CatalogKind): AppRecord {
   const rowKind = str(row.kind, 32).toLowerCase();
   if (rowKind && rowKind !== kind) return fail('catalog_kind_mismatch');
   const status = str(row.status, 32).toLowerCase() || 'active';
-  if (status === 'disabled') return { ...row, __appId: appId, __kind: kind, __disabled: true };
+  const archived = kind === 'miniapps' && [appId, str(row.slug, 120)].some(id =>
+    ARCHIVED_APPS.has(id.toLowerCase().replace(/^miniapp-/, '')));
+  if (archived || ['disabled', 'delisted', 'retired', 'blocked', 'pending'].includes(status)) return { ...row, __appId: appId, __kind: kind, __disabled: true };
   if (status !== 'active') return fail('catalog_status_invalid');
   const version = str(row.version, 80);
   if (version && !/^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$/.test(version)) return fail('catalog_version_invalid');
@@ -108,6 +117,23 @@ function validateCatalogRow(raw: unknown, kind: CatalogKind): AppRecord {
 async function loadCatalog(kind: CatalogKind): Promise<CatalogDocument> {
   const existing = cachedCatalogs.get(kind);
   if (existing && existing.expiresAt > Date.now()) return existing.document;
+  const pending = pendingCatalogs.get(kind);
+  if (pending) return pending;
+  // A reset during a fetch must not let the old result replace a newer revision.
+  const request = fetchCatalog(kind);
+  pendingCatalogs.set(kind, request);
+  try {
+    const document = await request;
+    if (pendingCatalogs.get(kind) === request) {
+      cachedCatalogs.set(kind, { document, expiresAt: Date.now() + 60_000 });
+    }
+    return document;
+  } finally {
+    if (pendingCatalogs.get(kind) === request) pendingCatalogs.delete(kind);
+  }
+}
+
+async function fetchCatalog(kind: CatalogKind): Promise<CatalogDocument> {
   const url = CATALOG_URLS[kind];
   assertCatalogUrl(url);
   const response = await fetch(url, { headers: { Accept: 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(6000) });
@@ -120,14 +146,14 @@ async function loadCatalog(kind: CatalogKind): Promise<CatalogDocument> {
   const apps = payload.apps.map((row) => validateCatalogRow(row, kind)).filter((row) => !row.__disabled);
   const seen = new Set<string>();
   for (const app of apps) { const id = String(app.__appId); if (seen.has(id)) throw new Error('catalog_duplicate_app_id'); seen.add(id); }
-  const document: CatalogDocument = { kind, url, digest: canonicalHash(payload), revision: str(payload.delivery_revision ?? payload.revision, 160) || canonicalHash(payload), apps };
-  cachedCatalogs.set(kind, { document, expiresAt: Date.now() + 60_000 });
-  return document;
+  const digest = canonicalHash(payload);
+  return { kind, url, digest, revision: str(payload.delivery_revision ?? payload.revision, 160) || digest, apps };
 }
 
 async function loadApps(includeGames: boolean): Promise<{ apps: AppRecord[]; catalogs: CatalogDocument[] }> {
-  const miniapps = await loadCatalog('miniapps');
-  const catalogs = includeGames ? [miniapps, await loadCatalog('minigames')] : [miniapps];
+  const catalogs = includeGames
+    ? await Promise.all([loadCatalog('miniapps'), loadCatalog('minigames')])
+    : [await loadCatalog('miniapps')];
   const byId = new Map<string, AppRecord>();
   for (const catalog of catalogs) for (const app of catalog.apps) { const id = String(app.__appId); if (byId.has(id)) throw new Error('catalog_duplicate_app_id'); byId.set(id, app); }
   return { apps: [...byId.values()], catalogs };
@@ -308,7 +334,13 @@ export async function dispatchAppIntentTool(name: string, input: AppRecord): Pro
     const { apps, catalogs } = await loadApps(true);
     const query = str(input.query, 120).toLowerCase(); const category = str(input.category, 80).toLowerCase(); const network = input.network === undefined ? undefined : str(input.network, 40);
     if (network && !NETWORKS.has(network)) fail('network_invalid');
-    const filtered = apps.filter((app) => { const text = [appIdOf(app), str(app.name), str(app.name_zh), str(app.description), ...list(app.tags).map((x) => str(x))].join(' ').toLowerCase(); return (!query || text.includes(query)) && (!category || str(app.category, 80).toLowerCase() === category) && (!network || appNetworksOf(app).includes(network)); });
+    const filtered = apps.filter((app) => {
+      if (category && str(app.category, 80).toLowerCase() !== category) return false;
+      if (network && !appNetworksOf(app).includes(network)) return false;
+      if (!query) return true;
+      return [appIdOf(app), app.name, app.name_zh, app.description, app.description_zh, ...list(app.tags)]
+        .some((field) => str(field, 800).toLowerCase().includes(query));
+    });
     return { schemaVersion: 1, intentSchemaVersion: 'neoos.intent-capabilities/v1', skillSchemaVersion: 'neoos.skill-manifest/v1', count: filtered.length, catalogs: catalogs.map((catalog) => ({ kind: catalog.kind, revision: catalog.revision, digest: catalog.digest })), apps: filtered.map((app) => ({ appId: appIdOf(app), kind: appKindOf(app), name: str(app.name) || appIdOf(app), description: str(app.description), version: str(app.version) || null, category: str(app.category) || 'utility', supportedNetworks: appNetworksOf(app), capabilityCount: Array.isArray(app.intent_capabilities) ? app.intent_capabilities.length : null, skillCount: Array.isArray(app.skills) ? app.skills.length : null, capabilitySource: Array.isArray(app.intent_capabilities) ? str(app.intent_capability_source, 64) || 'declared' : 'deferred-manifest-or-safe-default' })) };
   }
 
@@ -349,4 +381,4 @@ export async function dispatchAppIntentTool(name: string, input: AppRecord): Pro
   return { ...intentBase, intentId: `intent_${canonicalHash(fingerprint)}` };
 }
 
-export function clearAppIntentCatalogCache(): void { cachedCatalogs = new Map(); manifestCache = new Map(); }
+export function clearAppIntentCatalogCache(): void { pendingCatalogs.clear(); cachedCatalogs = new Map(); manifestCache = new Map(); }

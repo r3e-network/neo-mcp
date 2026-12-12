@@ -26,18 +26,18 @@ export type N3TransactionStatus = 'confirmed' | 'pending' | 'unknown';
  * (connection refused, TLS failure, rate limit) is a real fault and must not be
  * flattened into "unknown", or an outage would look like a missing transaction.
  */
-const UNKNOWN_TRANSACTION_PATTERN = /unknown transaction|not found|does not exist|no such transaction|invalid params/i;
+const UNKNOWN_TRANSACTION_PATTERN = /\b(?:unknown transaction|no such transaction|transaction(?: 0x[a-f0-9]+)? (?:not found|does not exist))\b/i;
 
 function errorMessageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
 function asRecord(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
+  return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
 }
 
 function nonNegativeInteger(value: unknown): number | null {
-  if (typeof value === 'number' && Number.isInteger(value) && value >= 0) {
+  if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) {
     return value;
   }
   if (typeof value === 'string' && /^[0-9]+$/.test(value)) {
@@ -59,12 +59,32 @@ function nonEmptyString(value: unknown): string | null {
 function selectExecution(applicationLog: unknown): Record<string, unknown> {
   const executions = asRecord(applicationLog).executions;
   if (!Array.isArray(executions) || executions.length === 0) {
-    return {};
+    const flat = asRecord(applicationLog);
+    return flat.trigger && String(flat.trigger).trim().toLowerCase() !== 'application' ? {} : flat;
   }
   const application = executions
     .map(asRecord)
-    .find((execution) => String(execution.trigger ?? '').toLowerCase() === 'application');
-  return application ?? asRecord(executions[0]);
+    .filter((execution) => String(execution.trigger ?? '').trim().toLowerCase() === 'application');
+  // Legacy single-execution logs omit the trigger.
+  const first = asRecord(executions[0]);
+  if (application.length === 1) return application[0];
+  return executions.length === 1 && first.trigger == null ? first : {};
+}
+
+function assertIdentity(actual: unknown, expected: string): void {
+  if (actual == null) return;
+  const normalize = (value: unknown) => String(value).toLowerCase().replace(/^0x/, '');
+  if (normalize(actual) !== normalize(expected)) throw new Error('Node returned a different transaction hash');
+}
+
+async function readHeight(service: N3StatusService, confirmations: number): Promise<number | null> {
+  if (!confirmations) return null;
+  try {
+    const count = nonNegativeInteger(await service.getBlockCount());
+    return count !== null && count >= confirmations ? count - confirmations : null;
+  } catch {
+    return null;
+  }
 }
 
 export async function handleN3TransactionStatus(
@@ -89,7 +109,7 @@ export async function handleN3TransactionStatus(
         network,
         hash,
         status: 'unknown' as N3TransactionStatus,
-        succeeded: false,
+        succeeded: null,
         confirmations: 0,
         blockNumber: null,
         blockHash: null,
@@ -99,17 +119,28 @@ export async function handleN3TransactionStatus(
       });
     }
 
-    const blockHash = nonEmptyString(transaction.blockhash);
-    const confirmations = nonNegativeInteger(transaction.confirmations) ?? 0;
+    if (transaction.hash == null && transaction.txid == null) {
+      throw new Error('Node omitted the transaction hash');
+    }
+    assertIdentity(transaction.hash, hash);
+    assertIdentity(transaction.txid, hash);
+    const rawHash = transaction.blockhash ?? transaction.blockHash;
+    const blockHash = rawHash == null ? null : validateHash(rawHash as string);
+    const rawHeight = transaction.blockindex ?? transaction.blockIndex;
+    const directHeight = nonNegativeInteger(rawHeight);
+    const confirmations = nonNegativeInteger(transaction.confirmations);
 
-    if (!blockHash) {
+    if (!blockHash && directHeight === null && !confirmations) {
+      if (rawHeight != null || (transaction.confirmations != null && confirmations === null)) {
+        throw new Error('Node returned malformed inclusion evidence');
+      }
       // Relayed and sitting in the mempool: there is no execution to report yet.
       return createSuccessResponse({
         chain: 'n3',
         network,
         hash,
         status: 'pending' as N3TransactionStatus,
-        succeeded: false,
+        succeeded: null,
         confirmations: 0,
         blockNumber: null,
         blockHash: null,
@@ -119,23 +150,9 @@ export async function handleN3TransactionStatus(
       });
     }
 
-    // Neo N3 counts the containing block itself as one confirmation, so the
-    // block index is (tip index) - (confirmations - 1).
-    let blockNumber: number | null = null;
-    if (confirmations > 0) {
-      try {
-        const blockCount = await service.getBlockCount();
-        const tipIndex = nonNegativeInteger(blockCount);
-        if (tipIndex !== null && tipIndex > 0) {
-          const derived = tipIndex - 1 - (confirmations - 1);
-          blockNumber = derived >= 0 ? derived : null;
-        }
-      } catch {
-        // The height is a convenience, not the answer being asked for; a
-        // failure here must not discard a status we already know.
-        blockNumber = null;
-      }
-    }
+    // Prefer a height bound to the transaction. A separately sampled tip
+    // can advance after the confirmation count was read.
+    const height = directHeight ?? readHeight(service, confirmations ?? 0);
 
     let vmState: string | null = null;
     let gasConsumed: string | null = null;
@@ -144,11 +161,15 @@ export async function handleN3TransactionStatus(
     let applicationLogError: string | undefined;
 
     try {
-      const execution = selectExecution(await service.getApplicationLog(hash));
+      const log = asRecord(await service.getApplicationLog(hash));
+      assertIdentity(log.txid, hash);
+      const execution = selectExecution(log);
       vmState = nonEmptyString(execution.vmstate) ?? nonEmptyString(execution.vmState);
       gasConsumed = nonEmptyString(execution.gasconsumed) ?? nonEmptyString(execution.gasConsumed);
       exception = nonEmptyString(execution.exception);
-      succeeded = vmState === null ? null : vmState.toUpperCase() === 'HALT';
+      const flags = vmState?.toUpperCase().split(',').map(flag => flag.trim()) ?? [];
+      if (flags.includes('FAULT')) succeeded = false;
+      else if (flags.includes('HALT')) succeeded = true;
     } catch (error) {
       // Confirmed on chain, outcome unreadable. Reporting `false` here would
       // invent a failure; reporting `true` would hide one.
@@ -161,8 +182,8 @@ export async function handleN3TransactionStatus(
       hash,
       status: 'confirmed' as N3TransactionStatus,
       succeeded,
-      confirmations,
-      blockNumber,
+      confirmations: confirmations || null,
+      blockNumber: await height,
       blockHash,
       vmState,
       gasConsumed,

@@ -402,6 +402,11 @@ describe('NeoService', () => {
     expect(info).toHaveProperty('network', NeoNetwork.MAINNET);
   });
 
+  test.each([0, -1, 1.5, 4294967296])('does not convert invalid count %s into a chain tip', async count => {
+    (neoService as any).rpcClient.getBlockCount = jest.fn().mockResolvedValue(count);
+    await expect(neoService.getBlockchainInfo()).rejects.toThrow('Invalid N3 block count');
+  });
+
   test('getBlockchainInfo throws on unrecoverable rpc failure', async () => {
     const mockRpcClient = (neoService as any).rpcClient;
     mockRpcClient.getBlockCount = jest.fn().mockRejectedValue(new Error('RPC Error'));
