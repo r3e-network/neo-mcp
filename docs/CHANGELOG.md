@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.3.0-rc.12] - 2026-12-13
+
+### Changed
+- Read N3 USD name and symbol matches from one paginated NEP-17 directory snapshot on both networks. Include coverage and freshness. Omit per-contract transfer statistics and keep unverified supply unknown.
+
 ## [4.3.0-rc.11] - 2026-12-13
 
 ### Fixed

@@ -297,12 +297,15 @@ const SPECS: PublicToolSpec[] = [
     inputSchema: {
       ...chainField(CHAINS),
       ...networkField,
+      skip: z.number().int().min(0).max(5_000_000).optional().describe(
+        'N3 only. Rows to skip in the NEP-17 USD search. Use coverage.nextSkip for the next page of 12.',
+      ),
     },
     chains: CHAINS,
     routes: {
       n3: {
         internalName: 'n3_analyze_stablecoins',
-        mapArgs: (args) => n3Args(pick(args, ['network'])),
+        mapArgs: (args) => n3Args(pick(args, ['network', 'skip'])),
       },
       neox: {
         internalName: 'x_analyze_stablecoins',

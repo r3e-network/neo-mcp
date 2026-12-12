@@ -12,9 +12,19 @@
 
 The two HTTP servers are unrelated and configured separately. See [Remote MCP 2026 HTTP](#remote-mcp-2026-http) and [docs/remote-mcp-transport.md](./docs/remote-mcp-transport.md).
 
-Current version: `4.3.0-rc.11`. Node.js `>=22` is required. Version 4 speaks only
+Current version: `4.3.0-rc.12`. Node.js `>=22` is required. Version 4 speaks only
 MCP `2026-07-28`; clients using the removed initialization/session protocol are
 rejected rather than downgraded.
+
+## N3 USD name and symbol search
+
+Call `analyze_stablecoins` with `{"chain":"n3","network":"testnet"}`. One
+NEP-17 directory request returns up to 12 text matches, newest first. To read
+more, pass `coverage.nextSkip` as `skip` while it is non-null. Pages may move
+as contracts are indexed. The count covers this search only. Check evidence
+freshness and compare contract hashes even when symbols match. Unknown supply
+is null. A name match cannot establish issuer identity, reserves or redemption.
+Use a separate token detail read for historical transfer statistics.
 
 ## Daily Neo N3 analytics
 

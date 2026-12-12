@@ -714,52 +714,52 @@ describe('callTool analytical dispatch', () => {
     expect(fetchMock.mock.calls[0][0]).toBe(`${N3_MAINNET}/search?q=flamingo`);
   });
 
-  test('aggregates N3 stablecoin candidates in one bounded, evidence-labeled call', async () => {
-    const stablecoinHash = '0x68b938cc42b6a2d54fb9040f5facf4290ebb8c5f';
-    const fetchMock = jest.fn()
-      .mockResolvedValueOnce(jsonResponse({
-        data: {
-          hits: [{
-            type: 'token',
-            title: 'USDT',
-            subtitle: 'USDT · NEP-17',
-            hash: stablecoinHash,
-          }],
-        },
-      }))
-      .mockResolvedValueOnce(jsonResponse({
-        data: {
-          contract_hash: stablecoinHash,
-          symbol: 'USDT',
-          decimals: 6,
-          decimals_known: true,
-          total_supply_raw: '4177713119789',
-          total_supply_known: true,
-        },
-      }));
-    global.fetch = fetchMock as any;
-
-    const response = await callTool(
-      'n3_analyze_stablecoins',
-      { network: 'mainnet' },
-      emptyNeoServices,
-      emptyContractServices,
-    );
-
-    expect(fetchMock.mock.calls.map((call) => call[0])).toEqual([
-      `${N3_MAINNET}/search?q=USD`,
-      `${N3_MAINNET}/tokens/${stablecoinHash}`,
-    ]);
-    expect(response.result).toMatchObject({
-      version: 'neo-stablecoin-candidates/v1',
-      chain: 'n3',
-      network: 'mainnet',
-      candidates: [{
-        contractHash: stablecoinHash,
-        classification: 'usd_name_or_symbol_candidate',
-        pegAndReserveStatus: 'not_verified_by_explorer_evidence',
-      }],
-      coverage: { exhaustive: false },
+  describe('N3 USD directory', () => {
+    const row = {
+      network: 'mainnet', contract_hash: '0x68b938cc42b6a2d54fb9040f5facf4290ebb8c5f',
+      display_name: 'Example', symbol: 'USDT', standard: 'NEP17',
+      decimals: 6, decimals_known: true, total_supply_raw: '9007199254740993000001',
+      total_supply_known: true, holder_count: 0,
+    };
+    const page = {
+      view: 'directory-v1', data: [row], evidence: { network: 'mainnet', fresh: false },
+      paging: { limit: 12, count: 1, total: 13, offset: 12 },
+    };
+    async function read(body: unknown, skip = 12, network = 'mainnet') {
+      global.fetch = jest.fn().mockResolvedValue(jsonResponse(body)) as any;
+      return callTool('n3_analyze_stablecoins', { network, skip }, emptyNeoServices, emptyContractServices);
+    }
+    test('reads one page without a detail fan-out and keeps unverified evidence explicit', async () => {
+      const result = await read(page);
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+      expect((global.fetch as jest.Mock).mock.calls[0][0]).toBe(
+        N3_MAINNET + '/tokens?view=directory-v1&standard=NEP17&search=USD&limit=12&offset=12');
+      expect(result.result).toMatchObject({
+        version: 'neo-stablecoin-candidates/v1', chain: 'n3', network: 'mainnet',
+        candidates: [{ contractHash: row.contract_hash, token: { holder_count: 0, total_supply_raw: row.total_supply_raw },
+          classification: 'usd_name_or_symbol_candidate', pegAndReserveStatus: 'not_verified_by_explorer_evidence' }],
+        evidence: { fresh: false }, coverage: { exhaustive: false, offset: 12, total: 13, returned: 1 },
+      });
+    });
+    test('supports a legacy directory without reporting a holder sum as supply', async () => {
+      const result = await read({ ...page, view: undefined, evidence: { network: 'testnet' },
+        data: [{ ...row, network: 'testnet', total_supply_known: false, indexed_holder_balance_sum_raw: '444' }] }, 12, 'testnet');
+      expect(result.error).toBeUndefined();
+      expect(result.result).toMatchObject({ candidates: [{ token: { total_supply_known: false, total_supply_raw: null } }] });
+    });
+    test.each([
+      null, {}, { ...page, view: 'bad' }, { ...page, evidence: { network: 'testnet' } },
+      { ...page, data: [{ ...row, network: 'testnet' }] }, { ...page, data: [{ ...row, symbol: 'X' }] },
+      { ...page, data: [{ ...row, total_supply_raw: 1.2 }] }, { ...page, data: [{ ...row, standard: 'NEP11' }] },
+      { ...page, data: [row,row], paging: { ...page.paging, total: 14, count: 2 } },
+      { ...page, data: [] }, { ...page, paging: { ...page.paging, offset: 0 } },
+    ])('rejects an unavailable or inconsistent page %#', async body => {
+      expect((await read(body)).error).toBeDefined();
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+    });
+    test('checks the offset before reading', async () => {
+      expect((await read(page, -1)).error).toBeDefined();
+      expect(global.fetch).not.toHaveBeenCalled();
     });
   });
 

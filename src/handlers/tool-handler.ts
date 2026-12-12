@@ -32,6 +32,7 @@ import { fetchBlockscout, resolveNeoxNetwork, NeoxNetwork } from '../contracts/b
 import { fetchN3Index } from '../contracts/n3index-rest-client';
 import { assertAllowedN3Endpoint, buildN3EndpointRequest } from '../indexer/n3-rest-guard';
 import { postBlockscoutGraphql } from '../contracts/blockscout-graphql-client';
+import { n3UsdDirectory } from './n3-usd-directory';
 import { ValidationError } from '../utils/errors';
 import {
   N3_PROPOSAL_TOOLS,
@@ -680,62 +681,7 @@ async function handleN3AnalyzeStablecoins(input: Record<string, unknown>): Promi
   try {
     assertIndexerAvailable('n3_analyze_stablecoins');
     const network = resolveIndexerNetwork(input);
-    let candidateRows: Record<string, unknown>[] = [];
-    let discovery: 'full_text_search' | 'bounded_token_registry_scan' = 'full_text_search';
-    let discoveryLimit = 10;
-
-    if (network === NeoNetwork.MAINNET) {
-      const search = recordOf(await fetchN3Index(network, 'search', { q: 'USD' }));
-      const data = recordOf(search?.data);
-      const hits = Array.isArray(data?.hits) ? data.hits : [];
-      candidateRows = hits
-        .map(recordOf)
-        .filter((item): item is Record<string, unknown> => Boolean(item))
-        .filter((item) => stringField(item, 'type').toLowerCase() === 'token' && isUsdCandidate(item));
-    } else {
-      discovery = 'bounded_token_registry_scan';
-      discoveryLimit = 200;
-      const response = recordOf(await fetchN3Index(network, 'tokens', { limit: discoveryLimit, offset: 0 }));
-      const rows = Array.isArray(response?.data) ? response.data : [];
-      candidateRows = rows
-        .map(recordOf)
-        .filter((item): item is Record<string, unknown> => Boolean(item))
-        .filter(isUsdCandidate);
-    }
-
-    const seen = new Set<string>();
-    const candidates = (
-      await Promise.all(candidateRows.slice(0, 12).map(async (candidate) => {
-        const hash = stringField(candidate, 'hash') || stringField(candidate, 'contract_hash');
-        if (!hash || seen.has(hash.toLowerCase())) return null;
-        const validatedHash = validateScriptHash(hash);
-        seen.add(validatedHash.toLowerCase());
-        const detail = recordOf(await fetchN3Index(network, `tokens/${validatedHash}`));
-        return {
-          contractHash: validatedHash,
-          discovery: candidate,
-          token: recordOf(detail?.data),
-          classification: 'usd_name_or_symbol_candidate',
-          pegAndReserveStatus: 'not_verified_by_explorer_evidence',
-        };
-      }))
-    ).filter((item) => item !== null);
-
-    return createSuccessResponse({
-      version: 'neo-stablecoin-candidates/v1',
-      chain: 'n3',
-      network,
-      query: 'USD',
-      candidates,
-      coverage: {
-        discovery,
-        discoveryLimit,
-        returned: candidates.length,
-        exhaustive: false,
-      },
-      evidenceBoundary:
-        'Candidates are selected only by indexed USD name/symbol text. Contract existence, supply, holder counts, or source verification do not prove issuer identity, fiat reserves, redemption, or price stability. Verify those claims with the named issuer and current market data.',
-    });
+    return createSuccessResponse(await n3UsdDirectory(network, input.skip));
   } catch (error) {
     return handleError(error);
   }
