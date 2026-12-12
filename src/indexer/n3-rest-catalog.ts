@@ -146,8 +146,11 @@ const ENTRIES: Record<string, CatalogEntry> = {
   list_contracts: {
     pathTemplate: 'contracts',
     category: 'contract',
-    summary: 'Deployed contract registry, newest first.',
-    queryParams: pagination(),
+    summary: 'Deployed contracts, newest first. Filter by name, symbol or full 40-digit hex script hash.',
+    queryParams: {
+      search: { type: 'string' },
+      ...pagination(),
+    },
   },
   list_candidate_voters: {
     pathTemplate: 'governance/voters',

@@ -78,6 +78,23 @@ describe('callTool analytical dispatch', () => {
     expect(response.result).toEqual({ data: { address: VALID_N3_ADDRESS } });
   });
 
+  test.each(['Market & pool', VALID_N3_TOKEN_HASH])('filters the paginated N3 registry by %s', async (search) => {
+    const result = { data: [], paging: { total: 12, count: 0, limit: 20, offset: 20 } };
+    const fetchMock = jest.fn().mockResolvedValue(jsonResponse(result));
+    global.fetch = fetchMock as any;
+    const response = await callTool(
+      'query_indexer',
+      { method: 'list_contracts', params: { search, limit: 20, offset: 20 } },
+      emptyNeoServices,
+      emptyContractServices,
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const url = new URL(fetchMock.mock.calls[0][0]);
+    expect(url.pathname).toBe('/mainnet/contracts');
+    expect(Object.fromEntries(url.searchParams)).toEqual({ search, limit: '20', offset: '20' });
+    expect(response.result).toEqual(result);
+  });
+
   test('query_indexer routes account graph reads to the selected network', async () => {
     const fetchMock = jest.fn().mockResolvedValue(
       jsonResponse({ data: { address: VALID_N3_ADDRESS, coverage: { complete: false } } }),
