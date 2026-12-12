@@ -195,7 +195,7 @@ jest.mock('@cityofzion/neon-js', () => {
               address: 'NaMLm1hwCaQitxmLboJGo2XJkG8PSYvuyr',
               balance: [
                 { assethash: '0xef4073a0f2b305a38ec4050e4d3d28bc40ea63f5', amount: '100', lastupdatedblock: 12345 },
-                { assethash: '0xd2a4cff31913016155e38e474a2c06d08be276cf', amount: '50.5', lastupdatedblock: 12345 },
+                { assethash: '0xd2a4cff31913016155e38e474a2c06d08be276cf', amount: '5050000000', lastupdatedblock: 12345 },
               ],
             });
           }
@@ -612,6 +612,34 @@ describe('NeoService', () => {
     expect(balance.balance).toHaveLength(2);
     expect(balance.balance[0]).toHaveProperty('asset_name', 'NEO');
     expect(balance.balance[0]).toHaveProperty('amount');
+  });
+
+  test.each([Number.MAX_SAFE_INTEGER + 1, 2.5, '1.3', '-1', null])(
+    'getBalance rejects inexact integer units %p on both RPC routes', async (value) => {
+      const address = 'NaMLm1hwCaQitxmLboJGo2XJkG8PSYvuyr';
+      const rpc = (neoService as any).rpcClient;
+      rpc.execute = jest.fn()
+        .mockResolvedValueOnce({ address, balance: [{ amount: value }] })
+        .mockRejectedValueOnce(Object.assign(new Error('Method not found'), { code: -32601 }));
+      rpc.invokeScript = jest.fn().mockResolvedValue({ state: 'HALT', stack: [{ value }] });
+      await expect(neoService.getBalance(address)).rejects.toThrow(/invalid NEP-17 balance/);
+      expect(rpc.invokeScript).not.toHaveBeenCalled();
+      await expect(neoService.getBalance(address)).rejects.toThrow(/invalid NEO balance/);
+    },
+  );
+
+  test('getBalance binds the address and preserves exact amounts across both RPC routes', async () => {
+    const address = 'NaMLm1hwCaQitxmLboJGo2XJkG8PSYvuyr';
+    const amount = '90071992547409931234567890';
+    const rpc = (neoService as any).rpcClient;
+    rpc.execute = jest.fn()
+      .mockResolvedValueOnce({ address: 'other', balance: [] })
+      .mockResolvedValueOnce({ address, balance: [{ amount }, { amount: 0 }] })
+      .mockRejectedValueOnce(Object.assign(new Error('Method not found'), { code: -32601 }));
+    rpc.invokeScript = jest.fn().mockResolvedValue({ state: 'HALT', stack: [{ value: amount }] });
+    await expect(neoService.getBalance(address)).rejects.toThrow(/different address/);
+    await expect(neoService.getBalance(address)).resolves.toMatchObject({ balance: [{ amount }, { amount: '0' }] });
+    await expect(neoService.getBalance(address)).resolves.toMatchObject({ balance: [{ amount }, { amount }] });
   });
 
   test.each(['BREAK', 'FAULT', undefined])('getBalance rejects non-HALT VM state %p', async (state) => {

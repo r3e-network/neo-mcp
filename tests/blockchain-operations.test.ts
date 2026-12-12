@@ -101,7 +101,7 @@ jest.mock('@cityofzion/neon-js', () => ({
               address: 'NaMLm1hwCaQitxmLboJGo2XJkG8PSYvuyr',
               balance: [
                 { assethash: '0xef4073a0f2b305a38ec4050e4d3d28bc40ea63f5', amount: '100', lastupdatedblock: 12345 },
-                { assethash: '0xd2a4cff31913016155e38e474a2c06d08be276cf', amount: '50.5', lastupdatedblock: 12345 }
+                { assethash: '0xd2a4cff31913016155e38e474a2c06d08be276cf', amount: '5050000000', lastupdatedblock: 12345 }
               ]
             });
           case 'sendrawtransaction':

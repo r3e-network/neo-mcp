@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.3.0-rc.4] - 2026-12-12
+
+### Fixed
+- N3 `get_balance` verifies the returned account and preserves raw token units as decimal integer strings. Both RPC routes reject fractional values and unsafe JavaScript numbers.
+
 ## [4.3.0-rc.3] - 2026-12-12
 
 ### Added

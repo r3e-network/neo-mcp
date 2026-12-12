@@ -75,6 +75,16 @@ export interface PreparedNeoTransaction {
   validUntilBlock: number;
 }
 
+// Both getnep17balances and balanceOf return integer units. Once an RPC
+// number has been rounded by JSON.parse, String(value) cannot recover it.
+function exactBalanceAmount(value: unknown, asset: string): string {
+  const raw = typeof value === 'number' && Number.isSafeInteger(value) ? String(value) : value;
+  if (typeof raw !== 'string' || !/^(0|[1-9]\d{0,77})$/.test(raw)) {
+    throw new Error(`Neo RPC returned an invalid ${asset} balance response`);
+  }
+  return raw;
+}
+
 /**
  * Service for interacting with the Neo N3 blockchain
  */
@@ -977,12 +987,15 @@ export class NeoService {
         const query = new neonJs.rpc.Query({ method: 'getnep17balances', params: [address] });
         const balanceResultRaw = await this.withRpcDeadline(() => this.rpcClient.execute(query));
         const balanceResult = balanceResultRaw as Record<string, unknown> | undefined;
-        if (balanceResult && balanceResult.balance) {
+        if (balanceResult && Array.isArray(balanceResult.balance)) {
+          if (balanceResult.address !== address) {
+            throw new Error('Neo RPC returned a balance for a different address');
+          }
           return {
             address: balanceResult.address,
             balance: (balanceResult.balance as Record<string, unknown>[]).map((item: Record<string, unknown>) => ({
               asset_hash: item.assethash,
-              amount: item.amount,
+              amount: exactBalanceAmount(item.amount, 'NEP-17'),
               asset_name: typeof item.assethash === 'string' ? this.getAssetNameByHash(item.assethash) : '',
               last_updated_block: item.lastupdatedblock
             }))
@@ -1027,13 +1040,10 @@ export class NeoService {
 
           // Extract balances from results
           const extractBalance = (result: typeof neoResult, asset: string): string => {
-            const value = result.stack?.[0]?.value;
-            if (result.state !== 'HALT'
-              || (typeof value !== 'string' && typeof value !== 'number')
-              || !/^\d+$/.test(String(value))) {
+            if (result.state !== 'HALT') {
               throw new Error(`Neo RPC returned an invalid ${asset} balance response`);
             }
-            return String(value);
+            return exactBalanceAmount(result.stack?.[0]?.value, asset);
           };
           const neoBalance = extractBalance(neoResult, 'NEO');
           const gasBalance = extractBalance(gasResult, 'GAS');
