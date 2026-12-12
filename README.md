@@ -12,7 +12,7 @@
 
 The two HTTP servers are unrelated and configured separately. See [Remote MCP 2026 HTTP](#remote-mcp-2026-http) and [docs/remote-mcp-transport.md](./docs/remote-mcp-transport.md).
 
-Current version: `4.3.0-rc.12`. Node.js `>=22` is required. Version 4 speaks only
+Current version: `4.3.0-rc.13`. Node.js `>=22` is required. Version 4 speaks only
 MCP `2026-07-28`; clients using the removed initialization/session protocol are
 rejected rather than downgraded.
 
@@ -550,3 +550,20 @@ GitHub Actions tests Node.js 22 and 24. Published GitHub releases can publish th
 ## License
 
 MIT. See [LICENSE](./LICENSE).
+
+### Compact Neo N3 blocks
+
+Use `get_block` with `chain: "n3"`, a height or hash in `hashOrHeight` and
+`summaryOnly: true` to read `view: "summary-v1"`. The response contains
+`network`, `source` (fura or rpc), `index`, `hash`, `time`, `timeIso`,
+`size`, `primary`, `txcount` and `witnessCount`. Omit this option for
+transaction bodies. A witness count alone cannot identify participants.
+
+The optional `includeStateRoot: true` reads the node's state service in
+parallel with a height lookup. When using an indexed header it also requests
+the node's canonical hash at that height. The summary reports the root index
+and hash, local and validated heights and the comparison as observed.
+A missing, older or malformed index projection falls back to a node lookup.
+The index request has a 1.2 second deadline. With `N3INDEX_ENABLED=false`
+the summary is projected directly from the RPC block. Neo X retains its
+existing block interface.

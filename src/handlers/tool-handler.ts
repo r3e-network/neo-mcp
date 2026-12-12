@@ -23,6 +23,7 @@ import {
 } from '../utils/validation';
 import { handleError, createSuccessResponse } from '../utils/error-handler';
 import { chargeClientRateLimit } from '../utils/client-rate-limit';
+import { n3BlockSummary } from './n3-block-summary';
 import { assertIndexerAvailable } from '../utils/indexer-availability';
 import { callIndexerRpc } from '../contracts/indexer-rpc-client';
 import { assertAllowedEndpoint, buildEndpointRequest } from '../indexer/blockscout-query-guard';
@@ -134,13 +135,16 @@ async function handleGetBlock(input: Record<string, unknown>, neoService: NeoSer
     } else {
       throw new ProtocolError(ProtocolErrorCode.InvalidParams, 'hashOrHeight must be a string or number');
     }
+    for (const key of ['includeStateRoot', 'summaryOnly']) {
+      if (input[key] !== undefined && typeof input[key] !== 'boolean') {
+        throw new ProtocolError(ProtocolErrorCode.InvalidParams, key + ' must be a boolean');
+      }
+    }
+    if (input.summaryOnly === true) {
+      return createSuccessResponse(await n3BlockSummary(neoService, blockReference, input.includeStateRoot === true));
+    }
     const block = addBlockTimeIso(await neoService.getBlock(blockReference));
-    if (input.includeStateRoot === undefined || input.includeStateRoot === false) {
-      return createSuccessResponse(block);
-    }
-    if (input.includeStateRoot !== true) {
-      throw new ProtocolError(ProtocolErrorCode.InvalidParams, 'includeStateRoot must be a boolean');
-    }
+    if (input.includeStateRoot !== true) return createSuccessResponse(block);
 
     const returnedIndex = block.index;
     if (

@@ -257,6 +257,20 @@ export class NeoService {
     }
   }
 
+  /** Match an indexed height to the canonical hash reported by the node. */
+  async getBlockHash(height: number): Promise<string> {
+    if (!Number.isSafeInteger(height) || height < 0 || height > 0xffffffff) {
+      throw new ValidationError('Invalid N3 block height');
+    }
+    const hash = await this.withRpcDeadline(
+      () => this.rpcClient.execute(new neonJs.rpc.Query({ method: 'getblockhash', params: [height] }))
+    );
+    if (typeof hash !== 'string' || !/^0x[0-9a-f]{64}$/i.test(hash)) {
+      throw new Error('Invalid block hash response');
+    }
+    return hash.toLowerCase();
+  }
+
   /**
    * Read the StateService root for one block together with the current
    * StateValidator boundary. The two independent RPCs run concurrently so an

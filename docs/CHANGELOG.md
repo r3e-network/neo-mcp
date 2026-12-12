@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.3.0-rc.13] - 2026-12-13
+
+### Changed
+- Add opt-in Neo N3 block summaries with transaction and witness counts. Cross-check indexed block hashes against the node before joining state evidence. Preserve full block responses by default.
+
 ## [4.3.0-rc.12] - 2026-12-13
 
 ### Changed

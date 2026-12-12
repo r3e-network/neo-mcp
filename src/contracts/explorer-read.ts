@@ -16,6 +16,11 @@ export function withExplorerSignal<T>(signal: AbortSignal | undefined, run: () =
   return requestSignal.run(parent ? AbortSignal.any([parent, signal]) : signal, run);
 }
 
+// A canceled tool must not initiate a secondary RPC after an index read fails.
+export function checkExplorerCancellation(): void {
+  requestSignal.getStore()?.throwIfAborted();
+}
+
 interface Pending {
   controller: AbortController;
   readers: number;

@@ -476,6 +476,18 @@ describe('NeoService', () => {
     expect(block).toHaveProperty('index', mockBlock.index);
   });
 
+  test('getBlockHash checks the canonical hash and bounds its height', async () => {
+    const client = (neoService as any).rpcClient;
+    const hash = '0x' + 'A'.repeat(64);
+    client.execute = jest.fn().mockImplementation(async () => hash);
+    expect(await neoService.getBlockHash(0)).toBe(hash.toLowerCase());
+    expect(client.execute).toHaveBeenCalledWith({ method: 'getblockhash', params: [0] });
+    await expect(neoService.getBlockHash(2 ** 32)).rejects.toThrow(/height/);
+    expect(client.execute).toHaveBeenCalledTimes(1);
+    client.execute = jest.fn().mockImplementation(async () => 'wrong');
+    await expect(neoService.getBlockHash(12)).rejects.toThrow(/hash/);
+  });
+
   test('getStateRootValidation returns exact root evidence and validator boundary', async () => {
     const mockRpcClient = (neoService as any).rpcClient;
     const stateRoot = {

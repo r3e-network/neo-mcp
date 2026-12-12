@@ -362,6 +362,9 @@ const SPECS: PublicToolSpec[] = [
       includeTransactions: z.boolean().optional().describe(
         'Neo X only: include full transaction objects in the block',
       ),
+      summaryOnly: z.boolean().optional().describe(
+        'Neo N3 only: return time, size, primary index, transaction and witness counts without the transaction bodies. Optional state root is compact.',
+      ),
       includeStateRoot: z.boolean().optional().describe(
         'Neo N3 only: include the StateService root, StateValidator boundary, and validated status',
       ),
@@ -372,11 +375,14 @@ const SPECS: PublicToolSpec[] = [
       n3: {
         internalName: 'get_block',
         requiresServices: true,
-        mapArgs: (args) => n3Args(pick(args, ['hashOrHeight', 'includeStateRoot', 'network'])),
+        mapArgs: (args) => n3Args(pick(args, ['hashOrHeight', 'includeStateRoot', 'summaryOnly', 'network'])),
       },
       neox: {
         internalName: 'x_node_get_block',
         mapArgs: (args) => {
+          if (args.summaryOnly === true) {
+            throw new ValidationError('get_block summaryOnly is supported only on Neo N3');
+          }
           if (args.includeStateRoot === true) {
             throw new ValidationError('get_block includeStateRoot is supported only on Neo N3');
           }
