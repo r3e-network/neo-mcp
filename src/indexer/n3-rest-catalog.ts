@@ -176,8 +176,8 @@ const ENTRIES: Record<string, CatalogEntry> = {
   analytics_daily: {
     pathTemplate: 'analytics/daily',
     category: 'analytics',
-    summary: 'Daily on-chain analytics series (transactions, addresses, transfers per day).',
-    queryParams: pagination(),
+    summary: 'Latest UTC daily observations. Only system_fee_raw counts as burned GAS.',
+    queryParams: { days: { type: 'int', min: 1, max: 365 } },
   },
   search: {
     pathTemplate: 'search',

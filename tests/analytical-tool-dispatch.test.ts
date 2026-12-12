@@ -95,6 +95,48 @@ describe('callTool analytical dispatch', () => {
     expect(response.result).toEqual(result);
   });
 
+  test.each([
+    [{ days: '90' }, 90],
+    [{ limit: 60, offset: 0 }, 60],
+    [{ days: 700 }, 365],
+    [{ days: 0 }, 1],
+  ])('sends a UTC daily window %j and separates fee coverage', async (params, days) => {
+    const data = [
+      { day: '2026-12-02', network: 'testnet', system_fee_raw: '9007199254740993', network_fee_raw: '7', fee_burned: '9007199254740993' },
+      { day: '2026-12-01', network: 'testnet', fee_burned: '500' },
+    ];
+    const fetchMock = jest.fn().mockResolvedValue(jsonResponse({ data: data.slice(0, days), paging: { days } }));
+    global.fetch = fetchMock as any;
+    const response = await callTool('query_indexer', { method: 'analytics_daily', network: 'testnet', params },
+      emptyNeoServices, emptyContractServices);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0][0]).toEqual('https://api.n3index.dev/testnet/analytics/daily?days=' + days);
+    expect(response.result).toEqual({ data: [data[0], { ...data[1], fee_burned: null }].slice(0, days), paging: { days } });
+  });
+
+  test.each([{ days: 30, limit: 90 }, { days: 5, offset: 4 }, { days: -1 }])(
+    'never sends unsupported daily arguments %j', async params => {
+      const fetchMock = jest.fn();
+      global.fetch = fetchMock as any;
+      const response = await callTool('query_indexer', { method: 'analytics_daily', params },
+        emptyNeoServices, emptyContractServices);
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(response.result).toBeUndefined();
+    },
+  );
+
+  test.each([
+    { data: [], paging: { days: 30 } },
+    { data: Array.from({ length: 61 }, () => ({ network: 'mainnet' })) },
+    { data: [{ network: 'testnet' }] },
+    { data: [], evidence: { network: 'testnet' } },
+  ])('rejects a daily response for a different window or network', async body => {
+    global.fetch = jest.fn().mockResolvedValue(jsonResponse(body)) as any;
+    const response = await callTool('query_indexer', { method: 'analytics_daily', params: { days: 60 } },
+      emptyNeoServices, emptyContractServices);
+    expect(response.result).toBeUndefined();
+  });
+
   test('query_indexer routes account graph reads to the selected network', async () => {
     const fetchMock = jest.fn().mockResolvedValue(
       jsonResponse({ data: { address: VALID_N3_ADDRESS, coverage: { complete: false } } }),

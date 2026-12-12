@@ -71,6 +71,7 @@ interface WriteApprovalState {
 const TOOL_DESCRIPTION_SUPPLEMENTS: Readonly<Record<string, () => string>> = Object.freeze({
   query_explorer: () =>
     `Neo N3 endpoints (chain "n3"): ${N3_REST_ENDPOINT_SIGNATURES}. `
+    + 'analytics_daily accepts days (1..365, default 30), newest UTC records first. Only system_fee_raw is burned, in 10^-8 GAS. Missing days or null fees are unknown. '
     + `N3 search requires q. Optional type (${N3_SEARCH_TYPES.join(', ')}) and limit (${N3_SEARCH_LIMIT.min}..${N3_SEARCH_LIMIT.max}). `
     + `Neo X endpoints (chain "neox"): ${X_ENDPOINT_NAMES.join(', ')}.`,
   query_explorer_find: () =>

@@ -12,9 +12,18 @@
 
 The two HTTP servers are unrelated and configured separately. See [Remote MCP 2026 HTTP](#remote-mcp-2026-http) and [docs/remote-mcp-transport.md](./docs/remote-mcp-transport.md).
 
-Current version: `4.3.0-rc.10`. Node.js `>=22` is required. Version 4 speaks only
+Current version: `4.3.0-rc.11`. Node.js `>=22` is required. Version 4 speaks only
 MCP `2026-07-28`; clients using the removed initialization/session protocol are
 rejected rather than downgraded.
+
+## Daily Neo N3 analytics
+
+Call `query_explorer` with `{"chain":"n3","network":"mainnet","endpoint":"analytics_daily","params":{"days":90}}`.
+Fura returns the latest observed UTC dates in descending order, up to 365 (default 30).
+A missing date is unknown. Only `system_fee_raw` counts toward burned GAS. Both it and
+`network_fee_raw` use 10^-8 GAS. Older responses without a breakdown return a null
+`fee_burned` here. The previous limit is accepted as an alias for days when used
+alone or with offset zero. Nonzero offsets are unsupported.
 
 ## Browse the NeoOS catalogs
 

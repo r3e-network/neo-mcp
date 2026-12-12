@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.3.0-rc.11] - 2026-12-13
+
+### Fixed
+- Send the supported days parameter for Neo N3 daily analytics. Validate the returned network and window. Exclude legacy combined fees from GAS burn totals.
+
 ## [4.3.0-rc.10] - 2026-12-13
 
 ### Fixed

@@ -506,6 +506,41 @@ async function handleN3ContractByName(input: Record<string, unknown>): Promise<u
   return dispatchN3RestEndpoint(input, 'search', { q: input.name });
 }
 
+// Older query builders sent limit and offset here, which Fura ignored.
+// Preserve an unambiguous first-page request without advertising pagination.
+function dailyParams(input: Record<string, unknown>): Record<string, unknown> {
+  const { limit, offset, ...params } = input;
+  if (offset != null && offset !== 0 && offset !== '0') {
+    throw new ValidationError('analytics_daily supports days, without an offset');
+  }
+  if (limit != null) {
+    if (params.days != null) throw new ValidationError('Use days alone for analytics_daily');
+    params.days = limit;
+  }
+  return params;
+}
+
+function dailyResult(value: unknown, network: NeoNetwork, days: number): unknown {
+  if (value === null) return null;
+  const result = recordOf(value);
+  const paging = recordOf(result?.paging);
+  const evidence = recordOf(result?.evidence);
+  if (!result || !Array.isArray(result.data) || result.data.length > days ||
+      (paging?.days != null && paging.days !== days) ||
+      (evidence?.network != null && evidence.network !== network)) {
+    throw new ValidationError('Daily analytics response does not match the requested window');
+  }
+  const data = result.data.map((item: unknown) => {
+    const row = recordOf(item);
+    if (!row || (row.network != null && row.network !== network)) {
+      throw new ValidationError('Daily analytics row does not match the requested network');
+    }
+    // The pre-migration alias included network fees. Never report it as burn.
+    return { ...row, fee_burned: row.system_fee_raw ?? null };
+  });
+  return { ...result, data };
+}
+
 // --- Generic catalog-driven indexer query (Phase 1: no client-authored Mongo) ---
 
 /**
@@ -537,9 +572,10 @@ async function handleQueryIndexer(input: Record<string, unknown>): Promise<unkno
     const source = (input.params && typeof input.params === 'object' && !Array.isArray(input.params))
       ? (input.params as Record<string, unknown>)
       : flat;
-    const { path, params } = buildN3EndpointRequest(desc, source);
+    const daily = input.method === 'analytics_daily';
+    const { path, params } = buildN3EndpointRequest(desc, daily ? dailyParams(source) : source);
     const result = await fetchN3Index(network, path, params);
-    return createSuccessResponse(result);
+    return createSuccessResponse(daily ? dailyResult(result, network, Number(params.days ?? 30)) : result);
   } catch (error) {
     return handleError(error);
   }
