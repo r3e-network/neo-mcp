@@ -141,3 +141,39 @@ describe('Neo ecosystem tools', () => {
     });
   });
 });
+
+describe('NNS discovery work and evidence', () => {
+  const call = (testInvoke: jest.Mock) => dispatchEcosystemN3Tool('query_nns',
+    { domain: 'example.neo' }, { getNetwork: () => 'mainnet', testInvoke } as unknown as NeoService);
+
+  test('checks price alongside availability and skips record reads for reserved names', async () => {
+    const testInvoke = jest.fn(async (_, method) => ({
+      state: 'HALT', stack: [method === 'isAvailable'
+        ? { type: 'Boolean', value: false } : { type: 'Integer', value: '-1' }],
+    }));
+    const pending = call(testInvoke);
+    expect(testInvoke.mock.calls.map(([, method]) => method)).toEqual(['isAvailable', 'getPrice']);
+    expect(resultOf(await pending)).toMatchObject({
+      available: false, restricted: true, registrationPriceGas: null, owner: null, resolved: null,
+    });
+    expect(testInvoke).toHaveBeenCalledTimes(2);
+  });
+
+  test('does not report data left on FAULT stacks or handles with an exception', async () => {
+    const testInvoke = jest.fn(async (_, method) => {
+      if (method === 'isAvailable') return { state: 'HALT', stack: [{ type: 'Boolean', value: false }] };
+      if (method === 'getPrice') return { state: 'HALT', exception: 'error', stack: [{ type: 'Integer', value: '100' }] };
+      return { state: 'FAULT', stack: [byteString('01234567890123456789')] };
+    });
+    expect(resultOf(await call(testInvoke))).toMatchObject({
+      available: false, registrationPriceGas: null, owner: null, resolved: null, properties: null,
+    });
+  });
+
+  test('rejects contradictory availability', async () => {
+    await expect(call(jest.fn(async (_, method) => ({
+      state: 'HALT', stack: [method === 'isAvailable'
+        ? { type: 'Boolean', value: true } : { type: 'Integer', value: '-1' }],
+    })))).rejects.toThrow(/inconsistent/i);
+  });
+});

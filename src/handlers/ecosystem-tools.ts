@@ -143,7 +143,7 @@ export function decodeNnsProperties(result: ContractInvocationResult): Record<st
   const expiration = typeof out.expiration === 'string' && /^\d+$/.test(out.expiration)
     ? Number(out.expiration)
     : null;
-  if (expiration !== null && Number.isSafeInteger(expiration)) {
+  if (expiration !== null && Number.isSafeInteger(expiration) && expiration <= 8_640_000_000_000_000) {
     out.expirationIso = new Date(expiration).toISOString();
   }
   return out;
@@ -181,35 +181,36 @@ async function queryNns(
     throw new ValidationError('recordType must be A, CNAME, TXT, or AAAA');
   }
 
-  const availability = requireHalt(
-    await neoService.testInvoke(
-      contractHash,
-      'isAvailable',
-      [{ type: 'String', value: domain }],
-      [],
-    ),
-    'NNS isAvailable',
-  );
-  const available = booleanStack(availability);
-  if (available === null) throw new ValidationError('NNS isAvailable returned a non-Boolean result');
+  // Independent reads share a round trip window. Failed optional reads must
+  // never be interpreted as data, even when the VM left a value on its stack.
+  async function optionalRead(operation: string, args: Parameters<NeoService['testInvoke']>[2]) {
+    try {
+      return requireHalt(await neoService.testInvoke(contractHash, operation, args, []), 'NNS ' + operation);
+    } catch {
+      return null;
+    }
+  }
 
   const labelLength = domain.split('.')[0].length;
-  const priceResult = await neoService.testInvoke(
-    contractHash,
-    'getPrice',
-    [{ type: 'Integer', value: String(labelLength) }],
-    [],
-  ).catch(() => null);
+  const [availability, priceResult] = await Promise.all([
+    neoService.testInvoke(contractHash, 'isAvailable', [{ type: 'String', value: domain }], []),
+    optionalRead('getPrice', [{ type: 'Integer', value: String(labelLength) }]),
+  ]);
+  const available = booleanStack(requireHalt(availability, 'NNS isAvailable'));
+  if (available === null) throw new ValidationError('NNS isAvailable returned a non-Boolean result');
   const registrationPriceDatos = priceResult ? integerStack(priceResult) : null;
+  const restricted = registrationPriceDatos !== null && BigInt(registrationPriceDatos) < 0n;
+  if (available && restricted) throw new ValidationError('Inconsistent NNS availability and price');
 
-  if (available) {
+  if (available || restricted) {
     return createSuccessResponse({
       network,
       contractHash,
       domain,
-      available: true,
+      available,
+      restricted,
       registrationPriceDatos,
-      registrationPriceGas: datosToGas(registrationPriceDatos),
+      registrationPriceGas: restricted ? null : datosToGas(registrationPriceDatos),
       recordType: recordTypeName,
       resolved: null,
       owner: null,
@@ -219,29 +220,18 @@ async function queryNns(
 
   const tokenId = Buffer.from(domain, 'utf8').toString('base64');
   const [propertiesResult, ownerResult, resolveResult] = await Promise.all([
-    neoService.testInvoke(
-      contractHash,
-      'properties',
-      [{ type: 'ByteArray', value: tokenId }],
-      [],
-    ).catch(() => null),
-    neoService.testInvoke(
-      contractHash,
-      'ownerOf',
-      [{ type: 'ByteArray', value: tokenId }],
-      [],
-    ).catch(() => null),
-    neoService.testInvoke(
-      contractHash,
-      'resolve',
-      [
-        { type: 'String', value: domain },
-        { type: 'Integer', value: String(recordType) },
-      ],
-      [],
-    ).catch(() => null),
+    optionalRead('properties', [{ type: 'ByteArray', value: tokenId }]),
+    optionalRead('ownerOf', [{ type: 'ByteArray', value: tokenId }]),
+    optionalRead('resolve', [
+      { type: 'String', value: domain },
+      { type: 'Integer', value: String(recordType) },
+    ]),
   ]);
 
+  const properties = propertiesResult ? decodeNnsProperties(propertiesResult) : null;
+  if (properties?.name != null && properties.name !== domain) {
+    throw new ValidationError('NNS properties returned a different domain');
+  }
   const ownerFirst = ownerResult && Array.isArray(ownerResult.stack) ? ownerResult.stack[0] : null;
   const resolveFirst = resolveResult && Array.isArray(resolveResult.stack) ? resolveResult.stack[0] : null;
   return createSuccessResponse({
@@ -254,7 +244,7 @@ async function queryNns(
     recordType: recordTypeName,
     resolved: byteStringText(resolveFirst),
     owner: hash160StackAddress(ownerFirst),
-    properties: propertiesResult ? decodeNnsProperties(propertiesResult) : null,
+    properties,
   });
 }
 

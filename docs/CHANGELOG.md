@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.3.0-rc.9] - 2026-12-13
+
+### Changed
+- Run NNS availability and pricing concurrently. Reserved names return `restricted: true` and skip three unnecessary reads. A failed invocation cannot supply a price, owner or record. Mismatched property names and conflicting quotes return errors.
+
 ## [4.3.0-rc.8] - 2026-12-13
 
 ### Added
