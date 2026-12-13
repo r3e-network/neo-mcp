@@ -12,7 +12,7 @@
 
 The two HTTP servers are unrelated and configured separately. See [Remote MCP 2026 HTTP](#remote-mcp-2026-http) and [docs/remote-mcp-transport.md](./docs/remote-mcp-transport.md).
 
-Current version: `4.3.0-rc.18`. Node.js `>=22` is required. Version 4 speaks only
+Current version: `4.3.0-rc.19`. Node.js `>=22` is required. Version 4 speaks only
 MCP `2026-07-28`; clients using the removed initialization/session protocol are
 rejected rather than downgraded.
 
@@ -429,6 +429,20 @@ address context in the result, while the fixed NeoFS gateway remains global; thi
 the assistant from presenting a mainnet/testnet N3 context as a NeoFS gateway switch.
 Constructed N3 and Neo X proposals are returned with an unsigned-only boundary and are
 simulated before the Explorer exposes them to a wallet.
+
+### Neo N3 account assets
+
+Use `explorer_list_address_assets` with a Base58 N3 address, optional `limit`
+(1–100, default 20) and `skip` (0–10000). The same read is available under
+`query_explorer` with endpoint `list_address_balances` and params `address`,
+`limit` and `offset`. Copy `meta.next_cursor` to `cursor` without skip or offset
+to continue. Keep the same account and network. Each page reads the current
+index and includes positive NEP-17 raw balances by contract. No total is
+computed. Stop when the next cursor is empty.
+
+Deploy Fura's `assets-v1` read support before enabling these tools. Older
+responses do not confirm the requested window. Use `get_balance` for node
+balances and `get_nep11_balances` for NFT holdings.
 
 ### Neo N3 holder pages
 

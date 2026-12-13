@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.3.0-rc.19] - 2026-12-13
+
+### Fixed
+- Request bounded NEP-17 account pages with both N3 explorer tools. Check the returned account, network and position before returning raw balances. Support continuation beyond direct offsets.
+
 ## [4.3.0-rc.18] - 2026-12-13
 
 ### Added

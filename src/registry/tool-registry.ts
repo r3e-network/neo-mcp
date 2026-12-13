@@ -23,7 +23,7 @@
  */
 
 import { z } from 'zod';
-import { HOLDER_CURSOR } from '../indexer/holder-page';
+import { RANK_CURSOR } from '../indexer/ranked-page';
 import { ValidationError } from '../utils/errors';
 
 export type Chain = 'n3' | 'neox';
@@ -153,6 +153,20 @@ function dropPagination(args: Record<string, unknown>): Record<string, unknown> 
 
 /** n3 curated/node handler args: identity, minus undefined network. */
 const n3Args: ArgMapper = (args) => passNetwork(args);
+
+const rankedFields = {
+  ...paginationFields,
+  cursor: z.string().regex(RANK_CURSOR).optional().describe('N3 only. Copy next_cursor exactly and omit skip.'),
+};
+function rankedArgs(key: 'contractHash' | 'address'): ArgMapper {
+  return (args) => {
+    if (args.skip !== undefined && args.cursor !== undefined) {
+      throw new ValidationError('Use either cursor or skip for N3 balance pages');
+    }
+    return n3Args(pick(args, [key, 'limit', 'skip', 'cursor', 'network']));
+  };
+}
+
 
 /** Neo X explorer route: neox-* network, no cursor-incompatible pagination. */
 const xExplorerArgs = (keys: readonly string[]): ArgMapper => (args) =>
@@ -1561,26 +1575,29 @@ const SPECS: PublicToolSpec[] = [
   {
     name: 'explorer_list_address_assets',
     description:
-      'Explorer analytics: list the assets (with balances) held by an address '
-      + '(NEP-17/NEP-11 on Neo N3, ERC-20/ERC-721 holdings on Neo X via the '
-      + 'NeoX Fura readapi).',
+      'Indexed N3 NEP-17 raw balances by contract. Use meta.next_cursor as cursor without skip. '
+      + 'No total or NFT inventory. For current node balances use get_balance. '
+      + 'Neo X returns ERC-20/ERC-721 holdings.',
     inputSchema: {
       ...chainField(CHAINS),
       address: z.string().describe(
-        'Neo N3 address or 0x script hash, or Neo X 0x address',
+        'Neo N3 Base58 account address or Neo X 0x address',
       ),
-      ...paginationFields,
+      ...rankedFields,
       ...networkField,
     },
     chains: CHAINS,
     routes: {
       n3: {
         internalName: 'n3_assets_held_by_address',
-        mapArgs: (args) => n3Args(pick(args, ['address', 'limit', 'skip', 'network'])),
+        mapArgs: rankedArgs('address'),
       },
       neox: {
         internalName: 'x_fura_address_tokens',
-        mapArgs: (args) => neoxNetwork(pick(args, ['address', 'limit', 'network'])),
+        mapArgs: (args) => {
+          if (args.cursor !== undefined) throw new ValidationError('Asset cursor is only supported on N3');
+          return neoxNetwork(pick(args, ['address', 'limit', 'network']));
+        },
       },
     },
   },
@@ -1595,20 +1612,14 @@ const SPECS: PublicToolSpec[] = [
       contractHash: z.string().describe(
         'Token contract script hash (Neo N3) or 0x token contract address (Neo X)',
       ),
-      ...paginationFields,
-      cursor: z.string().regex(HOLDER_CURSOR).optional().describe('N3 only. Copy next_cursor exactly and omit skip.'),
+      ...rankedFields,
       ...networkField,
     },
     chains: CHAINS,
     routes: {
       n3: {
         internalName: 'n3_asset_holders',
-        mapArgs: (args) => {
-          if (args.skip !== undefined && args.cursor !== undefined) {
-            throw new ValidationError('Use either cursor or skip for N3 holders');
-          }
-          return n3Args(pick(args, ['contractHash', 'limit', 'skip', 'cursor', 'network']));
-        },
+        mapArgs: rankedArgs('contractHash'),
       },
       neox: {
         internalName: 'x_token_holders',
