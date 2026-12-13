@@ -32,8 +32,8 @@ lands in the following commit.
   "package": "@r3e/neo-mcp",
   "version": "4.3.0-rc.21",
   "archiveFileName": "neo-mcp-4.3.0-rc.21.tar.gz",
-  "archiveSha256": "b9c56c58ac273efe70e72ebf74bc858552ab0b1140f78ad1f03753e1d3cb85ec",
-  "archiveBytes": 417540,
+  "archiveSha256": "ab581646683cf897ff67dd7b42fa64aa03334e410f9e0076df2c90febd1c1b0e",
+  "archiveBytes": 417554,
   "sourceCommit": "b42db74cf0d3ee43d666f2470e6e392469bfa731",
   "contents": [
     "dist/",
