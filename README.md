@@ -12,7 +12,7 @@
 
 The two HTTP servers are unrelated and configured separately. See [Remote MCP 2026 HTTP](#remote-mcp-2026-http) and [docs/remote-mcp-transport.md](./docs/remote-mcp-transport.md).
 
-Current version: `4.3.0-rc.16`. Node.js `>=22` is required. Version 4 speaks only
+Current version: `4.3.0-rc.17`. Node.js `>=22` is required. Version 4 speaks only
 MCP `2026-07-28`; clients using the removed initialization/session protocol are
 rejected rather than downgraded.
 
@@ -25,6 +25,15 @@ as contracts are indexed. The count covers this search only. Check evidence
 freshness and compare contract hashes even when symbols match. Unknown supply
 is null. A name match cannot establish issuer identity, reserves or redemption.
 Use a separate token detail read for historical transfer statistics.
+
+## Neo N3 contract events
+
+Use `query_explorer` with `chain` set to `n3`, `endpoint` set to
+`list_contract_events` and `params.hash` set to the contract hash. Filter by
+`event_name`, `tx_hash` or `block_height`. The result preserves integer tokens
+outside JavaScript's safe integer range as decimal strings. Smaller numbers,
+including page offsets, keep their JSON number type. This requires an upstream
+response with the original digits. Typed VM byte strings keep their type.
 
 ## Sampled N3 candidates
 

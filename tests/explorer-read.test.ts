@@ -103,3 +103,20 @@ test('transfer history refuses absent or mismatched data', async () => {
       .rejects.toThrow(/history unavailable/);
   }
 });
+
+test('carries large event integers exactly across the shared N3 response without changing normal fields', async () => {
+  const large = '90071992547409931234567';
+  const read = jest.fn(async () => new Response(
+    `{"data":[{"event_data":{"value":${large},"delta":-${large},"count":42,"fraction":1.25},"state":[${large},"001"]}],"paging":{"offset":5}}`,
+  ));
+  const request = () => fetchN3Index(network, 'contracts/0x' + 'a'.repeat(40) + '/events', {offset:5}, undefined, read);
+  const pages = await Promise.all([request(), request()]);
+  expect(read).toHaveBeenCalledTimes(1);
+  for (const page of pages) expect(page).toEqual({
+    data: [{event_data:{value:large,delta:'-'+large,count:42,fraction:1.25},state:[large,'001']}],
+    paging:{offset:5},
+  });
+  await expect(fetchN3Index(network, 'blocks', {}, undefined, read)).resolves.toMatchObject({
+    data: [{event_data:{value:Number(large)}}],
+  });
+});

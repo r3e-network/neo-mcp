@@ -7,6 +7,7 @@ export async function readBoundedJson<T>(
   maxBytes: number,
   label: string,
   signal?: AbortSignal,
+  reviver?: (key: string, value: unknown, context?: { source?: string }) => unknown,
 ): Promise<T> {
   if (!Number.isSafeInteger(maxBytes) || maxBytes <= 0) {
     throw new RangeError('maxBytes must be a positive safe integer');
@@ -49,7 +50,7 @@ export async function readBoundedJson<T>(
 
   const text = Buffer.concat(chunks, totalBytes).toString('utf8');
   try {
-    return JSON.parse(text) as T;
+    return JSON.parse(text, reviver) as T;
   } catch {
     throw new Error(`${label} returned invalid JSON`);
   }

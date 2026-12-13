@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.3.0-rc.17] - 2026-12-13
+
+### Fixed
+- Keep large integers in Neo N3 contract event data exact when returning JSON to clients.
+
 ## [4.3.0-rc.16] - 2026-12-13
 
 ### Added

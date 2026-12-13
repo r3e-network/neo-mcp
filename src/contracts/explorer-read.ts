@@ -32,6 +32,15 @@ interface Pending {
 
 const flights = new WeakMap<typeof fetch, Map<string, Pending>>();
 
+// Node 22 exposes the token before binary64 rounding. Event arguments can
+// exceed the JS integer range, so carry them through MCP as decimal strings.
+function eventNumber(_key: string, value: unknown, context?: { source?: string }): unknown {
+  if (typeof value !== 'number' || Number.isSafeInteger(value)) return value;
+  const source = context?.source;
+  if (!source) throw new Error('Missing event number source');
+  return /^-?\d+$/.test(source) ? source : value;
+}
+
 async function load(
   url: string, label: string, signal: AbortSignal, fetchImpl: typeof fetch,
 ): Promise<unknown> {
@@ -45,7 +54,9 @@ async function load(
       if (response.status === 404) return null;
       throw new NetworkError(`${label} responded ${response.status}`);
     }
-    return await readBoundedJson(response, MAX_BYTES, label, signal);
+    const events = label === 'N3 indexer' && url.includes('/events')
+      && /\/contracts\/[^/]+\/events$/.test(new URL(url).pathname);
+    return await readBoundedJson(response, MAX_BYTES, label, signal, events ? eventNumber : undefined);
   } catch (error) {
     if (error instanceof NetworkError || error instanceof ValidationError) throw error;
     if (signal.aborted || (error instanceof Error && error.name === 'AbortError')) {
