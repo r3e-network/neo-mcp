@@ -115,3 +115,13 @@ export class InternalError extends NeoMcpError {
     this.name = 'InternalError';
   }
 }
+
+// Public catalog identity is independent of the failed release document.
+// Never forward an upstream URL, response, action or user-supplied argument.
+export class AppReleaseError extends Error {
+  constructor(message: string, readonly catalogEntry?: {
+    appId: string; kind: 'miniapps' | 'minigames'; name: string; version: string;
+  }) {
+    super(message);
+  }
+}

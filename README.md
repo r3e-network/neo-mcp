@@ -12,7 +12,7 @@
 
 The two HTTP servers are unrelated and configured separately. See [Remote MCP 2026 HTTP](#remote-mcp-2026-http) and [docs/remote-mcp-transport.md](./docs/remote-mcp-transport.md).
 
-Current version: `4.3.0-rc.24`. Node.js `>=22` is required. Version 4 speaks only
+Current version: `4.3.0-rc.25`. Node.js `>=22` is required. Version 4 speaks only
 MCP `2026-07-28`; clients using the removed initialization/session protocol are
 rejected rather than downgraded.
 
@@ -69,9 +69,13 @@ alone or with offset zero. Nonzero offsets are unsupported.
 
 ## Browse the NeoOS catalogs
 
-Use `list_apps` with `{"kind":"minigames","network":"neo-n3-testnet","limit":8}` to start a small page. The optional `kind` selects `miniapps` or `minigames`. Search matches IDs, names, descriptions, categories, slugs and tags, including localized text.
+Use `list_apps` with `{"kind":"minigames","network":"neo-n3-testnet","limit":8}` to start a small page. The optional `kind` selects `miniapps` or `minigames`. Search ranks exact IDs, slugs and localized names in that order before other matches, including descriptions, categories and tags. Ties retain catalog order.
+
+`get_app_capabilities` returns `supportedNetworks` and the complete declaration. Pass `network` to include `networkScope.appSupported` and `networkScope.capabilityIds`. The IDs match the app networks, action chain and any explicit action networks. An empty list means no declared action matches that network. These fields describe published metadata only. Runtime availability and permissions require separate checks.
 
 `count` covers all matches. Pass `nextOffset` as `offset` with the same filters until it is null. Page size is 1–50 and defaults to 20 when only the offset is supplied. Omitting both controls keeps the complete list. Restart paging when a catalog digest changes. Repeated pages with the same filters reuse ordered matches within one catalog revision. Each response has its own rows and network lists. Catalog support declarations do not guarantee live runtime availability.
+
+If a release declaration cannot be verified, `get_app_capabilities` and `draft_app_intent` can return `app_release_unverified`. The optional `catalogEntry` contains public directory metadata for a preview. It does not establish runtime availability. Check that the returned ID matches the request and use the directory kind to choose a preview route. Do not infer a launch or a draft from this error.
 
 ## Quick Start
 

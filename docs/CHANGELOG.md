@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.3.0-rc.25] - 2026-12-13
+
+- Rank exact app and game identities before partial matches across pages and localized names.
+- Report matching action IDs for a requested network alongside the full capability declaration. Reuse verified catalog and manifest pairs while returning independent copies.
+- Distinguish unverified app and game releases in capability and draft responses. Supply the matching public catalog identity for directory previews.
+- Keep partial results and counts when global skill discovery encounters invalid releases. Continue to require the requested release for a targeted operation.
+
 ## [4.3.0-rc.24] - 2026-12-13
 
 - Add scoped NEP-11 item snapshots to the N3 explorer catalog.

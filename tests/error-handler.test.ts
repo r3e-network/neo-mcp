@@ -1,8 +1,18 @@
 import { ProtocolErrorCode } from '@modelcontextprotocol/server';
 import { handleError } from '../src/utils/error-handler';
-import { NetworkError, ValidationError } from '../src/utils/errors';
+import { AppReleaseError, NetworkError, ValidationError } from '../src/utils/errors';
 
 describe('error surface: diagnose without leaking', () => {
+  test('reports release verification failures without exporting upstream details', () => {
+    const result = handleError(new AppReleaseError('manifest_404'));
+    expect(result.error).toEqual({
+      message: 'This app or game release could not be verified.',
+      code: ProtocolErrorCode.InternalError,
+      category: 'app_release_unverified',
+    });
+    expect(handleError(new Error('manifest_404')).error.category).toBeUndefined();
+  });
+
   test('does not expose unknown upstream error text to MCP callers', () => {
     const result = handleError(new Error('upstream secret=do-not-return rpc payload details'));
     expect(result.error.message).toBe('The operation could not be completed. Please retry later.');

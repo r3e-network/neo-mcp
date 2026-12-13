@@ -1,3 +1,4 @@
+import { handleError } from '../src/utils/error-handler';
 import { dispatchAppIntentTool, clearAppIntentCatalogCache } from '../src/handlers/app-intent-tools';
 
 const catalog = { apps: [{
@@ -252,6 +253,44 @@ test('rejects a game manifest whose identity differs from the catalog', async ()
   await expect(dispatchAppIntentTool('get_app_capabilities', { appId: 'minigame-demo' })).rejects.toThrow('manifest_app_id_mismatch');
 });
 
+test('keeps verified declarations independent and rechecks a new manifest after a catalog 304', async () => {
+  const clock = jest.spyOn(Date, 'now').mockReturnValue(1000);
+  const capability = { id: 'open_app', name: 'Open', mode: 'read', chain: 'n3',
+    input_schema: { type: 'object', additionalProperties: false } };
+  const game = {
+    app_id: 'minigame-demo', kind: 'minigames', slug: 'demo', version: '1.0.0',
+    supported_networks: ['neo-n3-mainnet'], release_sha256: '0123456789abcdef'.repeat(4),
+    entry_url: 'https://cdn.neoos.network/minigames/demo/1.0.0/0123456789abcdef/index.html',
+    manifest_url: 'https://cdn.neoos.network/minigames/demo/1.0.0/0123456789abcdef/neo-manifest.json',
+    intent_capabilities: [capability],
+  };
+  const inspect = (network: string) => dispatchAppIntentTool('get_app_capabilities', { appId: game.app_id, network });
+  const fetch = global.fetch as jest.Mock;
+  try {
+    fetch.mockImplementation(async (url: string, opts: RequestInit) => {
+      if (url.includes('neo-manifest.json')) return Response.json({
+        id: game.app_id, version: game.version, intent_capabilities: [capability],
+      });
+      const games = url.includes('minigames.json');
+      const headers = { etag: games ? '"games"' : '"apps"' };
+      if (new Headers(opts.headers).get('If-None-Match') === headers.etag) {
+        return new Response(null, { status: 304, headers });
+      }
+      return Response.json({ apps: games ? [game] : [] }, { headers });
+    });
+    const first = await inspect('neo-n3-mainnet');
+    (first.capabilities as typeof capability[])[0].input_schema.type = 'changed';
+    await expect(inspect('neo-x-testnet')).resolves.toMatchObject({
+      capabilities: [capability], networkScope: { appSupported: false, capabilityIds: [] },
+    });
+    expect(fetch).toHaveBeenCalledTimes(3);
+    clock.mockReturnValue(62000);
+    capability.name = 'New declaration';
+    await expect(inspect('neo-n3-mainnet')).rejects.toThrow('manifest_capabilities_mismatch');
+    expect(fetch).toHaveBeenCalledTimes(6);
+  } finally { clock.mockRestore(); }
+});
+
 test('rejects a published manifest whose capabilities differ from the catalog declaration', async () => {
   clearAppIntentCatalogCache();
   const game = {
@@ -367,6 +406,72 @@ test('catalog pagination follows filtering and leaves legacy discovery unpaged',
   expect(global.fetch).toHaveBeenCalledTimes(2);
 });
 
+test('ranks exact IDs, slugs and localized names before incidental matches across pages', async () => {
+  const apps = [
+    { app_id: 'runner', description: 'Learn to jump' },
+    { app_id: 'local', name_zh: 'Jump' },
+    { app_id: 'slugged', slug: 'jump', name: 'Jump Blocks' },
+    { app_id: 'jump', name: 'Arcade' },
+    { app_id: 'second', name_fr: 'Jump' },
+    { app_id: 'description', tags: ['jump'] },
+    { app_id: 'other', name: 'Chair' },
+  ];
+  global.fetch = jest.fn(async () => Response.json({ apps }));
+  const search = async (input = {}) => {
+    const result = await dispatchAppIntentTool('list_apps', { kind: 'minigames', ...input });
+    return (result.apps as { appId: string }[]).map(row => row.appId);
+  };
+  const order = ['jump', 'slugged', 'local', 'second', 'runner', 'description'];
+  expect(await search({ query: 'JUMP' })).toEqual(order);
+  for (const offset of [0, 2, 4, 6]) {
+    expect(await search({ query: 'jump', limit: 2, offset })).toEqual(order.slice(offset, offset + 2));
+  }
+  expect(await search()).toEqual(apps.map(row => row.app_id));
+  expect(await search({ query: 'runner\nlearn' })).toEqual([]);
+  expect(global.fetch).toHaveBeenCalledTimes(1);
+});
+
+test('reports the requested network intersection without filtering or rewriting declarations', async () => {
+  const supported = ['neo-n3-mainnet', 'neo-n3-testnet', 'neo-x-mainnet'];
+  const capabilities = [
+    { id: 'native', mode: 'read', chain: 'n3' },
+    { id: 'sidechain', mode: 'read', chain: 'neox' },
+    { id: 'specific', mode: 'read', chain: 'both', networks: ['neo-n3-testnet', 'neo-x-testnet'] },
+    { id: 'contradiction', mode: 'read', chain: 'n3', networks: ['neo-x-mainnet'] },
+  ];
+  global.fetch = jest.fn(async () => Response.json({ apps: [
+    { app_id: 'sample', supported_networks: supported, capabilities },
+  ] }));
+  const inspect = (network?: string) =>
+    dispatchAppIntentTool('get_app_capabilities', { appId: 'sample', network });
+  const plain = await inspect();
+  expect(plain).toMatchObject({ capabilities, supportedNetworks: supported, readOnly: true });
+  expect(plain).not.toHaveProperty('networkScope');
+  (plain.supportedNetworks as string[]).length = 0;
+  for (const [network, capabilityIds] of Object.entries({
+    'neo-n3-mainnet': ['native'], 'neo-n3-testnet': ['native', 'specific'],
+    'neo-x-mainnet': ['sidechain'], 'neo-x-testnet': [],
+  })) {
+    const result = await inspect(network);
+    expect(result).toMatchObject({
+      supportedNetworks: supported, capabilities,
+      networkScope: { network, appSupported: supported.includes(network), capabilityIds },
+    });
+    (result.capabilities as { networks?: string[] }[])[2].networks!.length = 0;
+  }
+  expect(global.fetch).toHaveBeenCalledTimes(1);
+});
+
+test('detaches skill capability IDs returned by read-only lookups from the cached release', async () => {
+  const skill = { id: 'browse', name: 'Browse', description: 'Inspect release', capability_ids: ['open'] };
+  global.fetch = jest.fn(async () => Response.json({ apps: [{ ...catalog.apps[0], skills: [skill] }] }));
+  const inspect = () => dispatchAppIntentTool('get_app_capabilities', { appId: 'demo' });
+  const first = await inspect();
+  (first.skills as typeof skill[])[0].capability_ids[0] = 'changed';
+  expect(await inspect()).toMatchObject({ skills: [skill] });
+  expect(global.fetch).toHaveBeenCalledTimes(1);
+});
+
 test.each([{ limit: 0 }, { limit: 51 }, { offset: 0.1 }, { offset: -1 }, { offset: 4001 }, { kind: 'game' }])(
   'rejects invalid list arguments before reading the catalogs %j', async input => {
     await expect(dispatchAppIntentTool('list_apps', input)).rejects.toThrow();
@@ -445,5 +550,147 @@ test('filtered pages stay isolated across readers, kind, eviction and publicatio
     expect(global.fetch).toHaveBeenCalledTimes(4);
   } finally {
     clock.mockRestore();
+  }
+});
+
+function mockSkillGames(slugs: string[], manifest: (slug: string) => Promise<Response>) {
+  const apps = slugs.map(slug => ({
+    app_id: 'minigame-' + slug, slug, version: '1.0.0', supported_networks: ['neo-n3-mainnet'],
+    manifest_url: `https://cdn.neoos.network/minigames/${slug}/1.0.0/0123456789abcdef/neo-manifest.json`,
+  }));
+  (global.fetch as jest.Mock).mockImplementation(async (url: string) => {
+    if (url.endsWith('/miniapps.json')) return Response.json({ apps: [] });
+    if (url.endsWith('/minigames.json')) return Response.json({ apps });
+    return manifest(new URL(url).pathname.split('/')[2]);
+  });
+}
+
+function skillManifest(slug: string, label = slug) {
+  return Response.json({
+    id: 'minigame-' + slug, version: '1.0.0',
+    capabilities: [{ id: 'view', name: label, mode: 'read', chain: 'n3' }],
+    skills: [{ id: 'guide', name: label, description: 'Learn to play', capability_ids: ['view'] }],
+  });
+}
+
+test('global skill discovery skips only failed entries, preserves order and limits concurrent loads', async () => {
+  let active = 0, peak = 0;
+  const slugs = ['first', 'missing', 'second', 'anonymous', 'third', 'malformed', 'last'];
+  mockSkillGames(slugs, async slug => {
+    peak = Math.max(peak, ++active);
+    await new Promise<void>(resolve => setTimeout(resolve, slug === 'first' ? 15 : 1));
+    active--;
+    if (slug === 'missing') return new Response('absent', { status: 404 });
+    if (slug === 'anonymous') return Response.json({ version: '1.0.0' });
+    if (slug === 'malformed') return Response.json({ id: 'minigame-malformed', version: '1.0.0', skills: [{}] });
+    return skillManifest(slug);
+  });
+  const result = await dispatchAppIntentTool('list_skills', { query: 'PLAY' });
+  expect(peak).toBe(4);
+  expect(result).toMatchObject({
+    partial: true, count: 4, scannedAppCount: 7, failedAppCount: 3, failuresTruncated: false,
+    readOnly: true, canSign: false, canBroadcast: false,
+    failures: [
+      { appId: 'minigame-missing', kind: 'minigames', code: 'manifest_404' },
+      { appId: 'minigame-anonymous', kind: 'minigames', code: 'manifest_app_id_missing' },
+      { appId: 'minigame-malformed', kind: 'minigames', code: 'invalid_skills' },
+    ],
+  });
+  expect((result.skills as { appId: string }[]).map(row => row.appId))
+    .toEqual(['minigame-first', 'minigame-second', 'minigame-third', 'minigame-last']);
+  await expect(dispatchAppIntentTool('list_skills', { appId: 'minigame-anonymous' })).rejects.toThrow('manifest_app_id_missing');
+  await expect(dispatchAppIntentTool('get_app_capabilities', { appId: 'minigame-missing' })).rejects.toThrow('manifest_404');
+  await expect(dispatchAppIntentTool('draft_app_intent', { appId: 'minigame-missing', action: 'open_app' })).rejects.toThrow('manifest_404');
+});
+
+test('failed global reads expose bounded stable codes and cannot masquerade as a healthy empty list', async () => {
+  const slugs = Array.from({ length: 25 }, (_, i) => 'game-' + i);
+  mockSkillGames(slugs, async () => { throw new Error('upstream detail'); });
+  const result = await dispatchAppIntentTool('list_skills', {});
+  expect(result).toMatchObject({ count: 0, partial: true, scannedAppCount: 25, failedAppCount: 25, failuresTruncated: true });
+  expect(result.failures).toEqual(slugs.slice(0, 20).map(slug => ({
+    appId: 'minigame-' + slug, kind: 'minigames', code: 'manifest_unavailable',
+  })));
+  expect(JSON.stringify(result)).not.toContain('upstream detail');
+});
+
+test('shared pending manifests release a failed request for the next retry', async () => {
+  let reads = 0;
+  mockSkillGames(['shared'], async slug => ++reads === 1 ? new Response(null, { status: 404 }) : skillManifest(slug));
+  const appId = 'minigame-shared';
+  const [globalResult, targeted] = await Promise.all([
+    dispatchAppIntentTool('list_skills', {}),
+    dispatchAppIntentTool('get_app_capabilities', { appId }).catch(error => error.message),
+  ]);
+  expect(globalResult).toMatchObject({ partial: true, failedAppCount: 1 });
+  expect(targeted).toBe('manifest_404');
+  expect(reads).toBe(1);
+  await expect(dispatchAppIntentTool('list_skills', { query: 'unmatched' })).resolves.toMatchObject({
+    partial: false, count: 0, failedAppCount: 0, failures: [], failuresTruncated: false,
+  });
+  expect(reads).toBe(2);
+});
+
+test('cache reset isolates both active and queued work from a superseded skill scan', async () => {
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  const slugs = ['one', 'two', 'three', 'four', 'five'];
+  let reads = 0;
+  mockSkillGames(slugs, async slug => {
+    const old = ++reads <= 4;
+    if (old) await held;
+    return skillManifest(slug, old ? 'old' : 'new');
+  });
+  const prior = dispatchAppIntentTool('list_skills', {});
+  await new Promise<void>(resolve => setImmediate(resolve));
+  clearAppIntentCatalogCache();
+  const refreshed = await dispatchAppIntentTool('list_skills', {});
+  expect(reads).toBe(9);
+  release();
+  await prior;
+  const cached = await dispatchAppIntentTool('list_skills', {});
+  expect(cached).toEqual(refreshed);
+  expect(reads).toBe(10);
+});
+
+test('skill discovery still rejects invalid catalogs and invalid explicit IDs', async () => {
+  await expect(dispatchAppIntentTool('list_skills', { appId: ' ' })).rejects.toThrow('app_id_invalid');
+  (global.fetch as jest.Mock).mockImplementation(async () => Response.json({ error: 'offline' }));
+  await expect(dispatchAppIntentTool('list_skills', {})).rejects.toThrow('catalog_invalid_apps');
+});
+
+test('skill queries still match phrases spanning fields in both discovery modes', async () => {
+  mockSkillGames(['puzzle', 'racing'], async slug => skillManifest(slug));
+  const query = 'PUZZLE learn';
+  const appId = 'minigame-puzzle';
+  for (const input of [{ query }, { query, appId }]) {
+    await expect(dispatchAppIntentTool('list_skills', input)).resolves.toMatchObject({
+      count: 1, skills: [{ appId, skill: { id: 'guide' } }],
+    });
+  }
+});
+
+test('rejects a failed storage response even if an ID and version were backfilled', async () => {
+  const appId = 'minigame-unavailable';
+  mockSkillGames(['unavailable'], async () => Response.json({
+    id: appId, version: '1.0.0', success: false, result: null, errors: [{ code: 10429 }],
+  }));
+  await expect(dispatchAppIntentTool('get_app_capabilities', { appId })).rejects.toThrow('manifest_unavailable');
+  await expect(dispatchAppIntentTool('draft_app_intent', { appId, action: 'open_app' })).rejects.toThrow('manifest_unavailable');
+});
+
+test('failed reads and drafts return only the public catalog identity for preview', async () => {
+  mockSkillGames(['missing', 'wrong'], async slug => slug === 'missing'
+    ? new Response('unavailable', { status: 404 })
+    : Response.json({ id: 'unrelated', name: 'other title', version: '2.0.0', skills: ['other'] }));
+  for (const slug of ['missing', 'wrong']) {
+    const appId = 'minigame-' + slug;
+    for (const tool of ['get_app_capabilities', 'draft_app_intent']) {
+      const failure = await dispatchAppIntentTool(tool, { appId, action: 'open_app', params: { note: 'unrelated' } })
+        .then(() => { throw new Error('expected rejection'); }, error => handleError(error).error);
+      expect(failure.category).toBe('app_release_unverified');
+      expect(failure.catalogEntry).toEqual({ appId, kind: 'minigames', version: '1.0.0', name: appId });
+      expect(JSON.stringify(failure)).not.toMatch(/unrelated|other title|neo-manifest|open_app/);
+    }
   }
 });

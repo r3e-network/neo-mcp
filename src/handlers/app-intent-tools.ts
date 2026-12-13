@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import withdrawnReleaseKeys from './withdrawnReleases.json';
 import { ProtocolError, ProtocolErrorCode } from '@modelcontextprotocol/server';
+import { AppReleaseError } from '../utils/errors';
 import { readBoundedJson } from '../utils/bounded-json';
 import { canonicalIntentJson, snapshotIntentParams, validateIntentParams } from './app-intent-validation';
 
@@ -47,7 +48,16 @@ const SAFE_DEFAULT_SCHEMA = Object.freeze({ type: 'object', additionalProperties
 
 let pendingCatalogs = new Map<CatalogKind, Promise<CatalogDocument>>();
 let cachedCatalogs = new Map<CatalogKind, { document: CatalogDocument; expiresAt: number }>();
-let manifestCache = new Map<string, { manifest: AppRecord; expiresAt: number }>();
+// Each dispatch captures one generation before any catalog I/O. A reset
+// detaches in-flight reads and the still-queued work of an older scan.
+function createManifestCache() {
+  return {
+    completed: new Map<string, { manifest: AppRecord; expiresAt: number }>(),
+    pending: new Map<string, Promise<AppRecord>>(),
+  };
+}
+type ManifestCache = ReturnType<typeof createManifestCache>;
+let manifestCache = createManifestCache();
 
 function obj(value: unknown): AppRecord { return value && typeof value === 'object' && !Array.isArray(value) ? value as AppRecord : {}; }
 function str(value: unknown, max = 512): string { return String(value ?? '').trim().slice(0, max); }
@@ -209,6 +219,14 @@ function appIdOf(app: AppRecord): string { return str(app.__appId ?? app.appId ?
 function appKindOf(app: AppRecord): CatalogKind { return app.__kind === 'minigames' ? 'minigames' : 'miniapps'; }
 function appNetworksOf(app: AppRecord): string[] { return list(app.supported_networks ?? app.supportedNetworks).filter((x): x is string => typeof x === 'string' && NETWORKS.has(x)); }
 
+// Call only for networks declared by the app. The action can narrow this
+// set by chain and by network, but cannot add to it.
+function matchesCapabilityNetwork(capability: AppRecord, network: string): boolean {
+  const chain = capability.chain;
+  if (chain !== 'both' && chain !== (network.startsWith('neo-n3-') ? 'n3' : 'neox')) return false;
+  return capability.networks === undefined || list(capability.networks).includes(network);
+}
+
 function safeDefaults(app: AppRecord): AppRecord[] {
   const chain = derivedChain(app);
   return [
@@ -287,7 +305,7 @@ function normalizeSkills(raw: unknown, capabilities: AppRecord[]): AppRecord[] {
     if (skill.keywords !== undefined && (!Array.isArray(skill.keywords) || skill.keywords.length > 24 || skill.keywords.some((x) => typeof x !== 'string' || x.length > 80))) return fail('invalid_skills');
     if (skill.audience !== undefined && (!Array.isArray(skill.audience) || skill.audience.length > 8 || skill.audience.some((x) => !['user', 'assistant', 'developer'].includes(x)))) return fail('invalid_skills');
     ids.add(id);
-    return { id, name, description, capability_ids: refs,
+    return { id, name, description, capability_ids: [...refs],
       ...(skill.version !== undefined ? { version: str(skill.version, 32) } : {}),
       ...(skill.keywords !== undefined ? { keywords: list(skill.keywords).map((x) => str(x, 80)).slice(0, 24) } : {}),
       ...(skill.audience !== undefined ? { audience: list(skill.audience).map((x) => str(x, 32)).slice(0, 8) } : {}),
@@ -295,7 +313,7 @@ function normalizeSkills(raw: unknown, capabilities: AppRecord[]): AppRecord[] {
   });
 }
 
-async function manifestFor(app: AppRecord): Promise<AppRecord | null> {
+async function manifestFor(app: AppRecord, cache: ManifestCache): Promise<AppRecord | null> {
   const url = str(app.__manifestUrl, 2048);
   if (!url) return null;
   const appId = appIdOf(app);
@@ -304,46 +322,81 @@ async function manifestFor(app: AppRecord): Promise<AppRecord | null> {
   const release = releaseSegments(url);
   if (!release || release.slug !== str(app.slug, 120) || (version && release.version !== version)
     || (releaseSha256 && !(releaseSha256 === release.digest.toLowerCase() || releaseSha256.startsWith(release.digest.toLowerCase())))) {
-    throw new Error('manifest_release_binding_mismatch');
+    throw new AppReleaseError('manifest_release_binding_mismatch');
   }
   const cacheKey = `${appId}|${version}|${releaseSha256}|${url}`;
-  const previous = manifestCache.get(cacheKey);
+  const previous = cache.completed.get(cacheKey);
   if (previous && previous.expiresAt > Date.now()) return previous.manifest;
+  const pending = cache.pending.get(cacheKey);
+  if (pending) return pending;
+  const request = fetchManifest(url, appId, version, releaseSha256).catch((error: unknown) => {
+    if (error instanceof AppReleaseError) throw error;
+    throw new AppReleaseError('manifest_unavailable');
+  });
+  cache.pending.set(cacheKey, request);
+  try {
+    const manifest = await request;
+    cache.completed.set(cacheKey, { manifest, expiresAt: Date.now() + 60_000 });
+    return manifest;
+  } finally {
+    cache.pending.delete(cacheKey);
+  }
+}
+
+async function fetchManifest(url: string, appId: string, version: string, releaseSha256: string): Promise<AppRecord> {
   const response = await fetch(url, { headers: { Accept: 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(6000) });
-  if (!response.ok) throw new Error(`manifest_${response.status}`);
+  if (!response.ok) {
+    void response.body?.cancel().catch(() => {});
+    throw new AppReleaseError(`manifest_${response.status}`);
+  }
   const manifest = obj(await readBoundedJson<unknown>(response, MAX_MANIFEST_BYTES, 'App manifest'));
   const manifestId = str(manifest.id ?? manifest.app_id ?? manifest.appId, 200);
-  if (!manifestId) throw new Error('manifest_app_id_missing');
-  if (manifestId !== appId) throw new Error('manifest_app_id_mismatch');
+  if (!manifestId) throw new AppReleaseError('manifest_app_id_missing');
+  if (manifestId !== appId) throw new AppReleaseError('manifest_app_id_mismatch');
+  if (manifest.success === false || ('result' in manifest && Array.isArray(manifest.errors))) {
+    throw new AppReleaseError('manifest_unavailable');
+  }
   const manifestVersion = str(manifest.version, 80);
-  if (!manifestVersion) throw new Error('manifest_version_missing');
-  if (version && manifestVersion !== version) throw new Error('manifest_version_mismatch');
+  if (!manifestVersion) throw new AppReleaseError('manifest_version_missing');
+  if (version && manifestVersion !== version) throw new AppReleaseError('manifest_version_mismatch');
   const manifestReleaseSha256 = str(manifest.release_sha256, 80).toLowerCase();
   if (manifestReleaseSha256 && (!SHA256.test(manifestReleaseSha256) || (releaseSha256 && manifestReleaseSha256 !== releaseSha256))) {
-    throw new Error('manifest_release_digest_mismatch');
+    throw new AppReleaseError('manifest_release_digest_mismatch');
   }
-  manifestCache.set(cacheKey, { manifest, expiresAt: Date.now() + 60_000 });
   return manifest;
 }
 
-async function capabilitiesOf(app: AppRecord): Promise<{ capabilities: AppRecord[]; skills: AppRecord[]; source: string }> {
+// Reuse only a verified pair of catalog and manifest objects. A new object on
+// either side forces revalidation, even if the app ID and version are unchanged.
+const checkedDeclarations = new WeakMap<AppRecord, WeakMap<AppRecord, string>>();
+
+async function capabilitiesOf(app: AppRecord, cache: ManifestCache): Promise<{ capabilities: AppRecord[]; skills: AppRecord[]; source: string }> {
   const catalogRaw = app.intent_capabilities ?? app.intentCapabilities ?? app.capabilities;
-  const manifest = await manifestFor(app);
+  const manifest = await manifestFor(app, cache);
+  const checked = manifest && checkedDeclarations.get(app)?.get(manifest);
+  if (checked) return JSON.parse(checked);
   const manifestRaw = manifest?.intent_capabilities ?? manifest?.intentCapabilities ?? manifest?.capabilities;
-  const catalogSkills = normalizeSkills(app.skills, catalogRaw === undefined ? safeDefaults(app) : normalizeCapabilities(catalogRaw, app).capabilities);
-  const manifestSkills = normalizeSkills(manifest?.skills, manifestRaw === undefined ? safeDefaults(app) : normalizeCapabilities(manifestRaw, app).capabilities);
-  if (catalogRaw !== undefined && manifestRaw !== undefined) {
-    const catalogResult = normalizeCapabilities(catalogRaw, app);
-    const manifestResult = normalizeCapabilities(manifestRaw, app);
+  // Each normalization validates and detaches the schema. Reuse that result
+  // for skill checks, release comparison and the caller's copy.
+  const catalogResult = normalizeCapabilities(catalogRaw, app);
+  const catalogSkills = normalizeSkills(app.skills, catalogResult.capabilities);
+  const manifestResult = normalizeCapabilities(manifestRaw, app);
+  const manifestSkills = normalizeSkills(manifest?.skills, manifestResult.capabilities);
+  if (manifest && catalogRaw !== undefined && manifestRaw !== undefined) {
     if (canonicalIntentJson(catalogResult.capabilities) !== canonicalIntentJson(manifestResult.capabilities)) {
-      throw new Error('manifest_capabilities_mismatch');
+      throw new AppReleaseError('manifest_capabilities_mismatch');
     }
-    if (canonicalIntentJson(catalogSkills) !== canonicalIntentJson(manifestSkills)) throw new Error('manifest_skills_mismatch');
-    return { ...manifestResult, skills: manifestSkills, source: 'declared' };
+    if (canonicalIntentJson(catalogSkills) !== canonicalIntentJson(manifestSkills)) throw new AppReleaseError('manifest_skills_mismatch');
+    const result = { ...manifestResult, skills: manifestSkills, source: 'declared' };
+    // Keep a detached snapshot so in-process callers can edit their own copy.
+    const snapshot = JSON.stringify(result);
+    if (Buffer.byteLength(snapshot) <= MAX_CAPABILITY_BYTES) {
+      checkedDeclarations.set(app, new WeakMap([[manifest, snapshot]]));
+    }
+    return result;
   }
-  if (manifestRaw !== undefined) return { ...normalizeCapabilities(manifestRaw, app), skills: manifestSkills };
-  if (catalogRaw !== undefined) return { ...normalizeCapabilities(catalogRaw, app), skills: catalogSkills };
-  return { ...normalizeCapabilities(undefined, app), skills: [] };
+  if (manifestRaw !== undefined) return { ...manifestResult, skills: manifestSkills };
+  return { ...catalogResult, skills: catalogRaw === undefined ? [] : catalogSkills };
 }
 
 function catalogMetaFor(app: AppRecord, catalogs: CatalogDocument[]): Record<string, unknown> {
@@ -364,21 +417,28 @@ function normalizeInput(input: AppRecord): { appId: string; action?: string; net
 
 // The cache follows the lifetime of each validated catalog revision. Never
 // cache output rows: SDK callers can mutate them after dispatch.
-const searchFields = new WeakMap<AppRecord, string[]>();
+const searchFields = new WeakMap<AppRecord, { id: string; slug: string; names: string[]; text: string; multiline: string[] }>();
+const LANGUAGES = ['', '_zh', '_fr', '_ja', '_ko'];
 
-function matchesCatalogText(app: AppRecord, query: string): boolean {
-  if (!query) return true;
+function catalogRank(app: AppRecord, query: string): number {
   let fields = searchFields.get(app);
   if (!fields) {
     const manifest = obj(app.manifest);
-    const names = ['name', 'description'].flatMap(key =>
-      ['', '_zh', '_fr', '_ja', '_ko'].map(suffix => app[key + suffix] ?? manifest[key + suffix]));
-    fields = [appIdOf(app), app.slug, app.category, ...names, ...list(app.tags)]
-      .filter((value): value is string => typeof value === 'string')
-      .map(value => str(value, 800).normalize('NFC').toLowerCase());
+    const fold = (value: unknown) => typeof value === 'string' ? str(value, 800).normalize('NFC').toLowerCase() : '';
+    const localized = (key: string) => LANGUAGES.map(suffix => fold(app[key + suffix] ?? manifest[key + suffix])).filter(Boolean);
+    const id = fold(appIdOf(app));
+    const slug = fold(app.slug);
+    const names = localized('name');
+    const values = [id, slug, ...names, fold(app.category), ...localized('description'), ...list(app.tags).map(fold)];
+    fields = { id, slug, names, text: values.join('\n'), multiline: values.filter(value => value.includes('\n')) };
     searchFields.set(app, fields);
   }
-  return fields.some(field => field.includes(query));
+  if (!fields.text.includes(query)) return -1;
+  // Preserve literal multiline terms without matching across field boundaries.
+  if (query.includes('\n') && !fields.multiline.some(value => value.includes(query))) return -1;
+  if (query === fields.id) return 0;
+  if (query === fields.slug) return 1;
+  return fields.names.includes(query) ? 2 : 3;
 }
 
 function discoveryRow(app: AppRecord) {
@@ -412,10 +472,16 @@ function selectApps(apps: AppRecord[], query: string, category: string, network?
   if (matches) {
     filters.delete(key);
   } else {
-    matches = apps.filter(app =>
-      (!category || str(app.category, 80).toLowerCase() === category) &&
-      (!network || appNetworksOf(app).includes(network)) &&
-      matchesCatalogText(app, query));
+    // Rank exact identities before paging. Retain catalog order within each
+    // group, including all non-exact matches and unqueried lists.
+    const groups: AppRecord[][] = [[], [], [], []];
+    for (const app of apps) {
+      if (category && str(app.category, 80).toLowerCase() !== category) continue;
+      if (network && !list(app.supported_networks ?? app.supportedNetworks).includes(network)) continue;
+      const rank = query ? catalogRank(app, query) : 0;
+      if (rank >= 0) groups[rank].push(app);
+    }
+    matches = query ? groups[0].concat(groups[1], groups[2], groups[3]) : groups[0];
     if (filters.size >= MAX_CATALOG_FILTERS) {
       const oldest = filters.keys().next();
       if (!oldest.done) filters.delete(oldest.value);
@@ -454,39 +520,129 @@ async function listApps(input: AppRecord): Promise<Record<string, unknown>> {
   };
 }
 
+const SKILL_CONCURRENCY = 4;
+const MAX_SKILL_FAILURES = 20;
+const SKILL_FAILURE_CODES = new Set([
+  'manifest_release_binding_mismatch', 'manifest_release_digest_mismatch',
+  'manifest_app_id_missing', 'manifest_app_id_mismatch', 'manifest_version_missing',
+  'manifest_version_mismatch', 'manifest_capabilities_mismatch', 'manifest_skills_mismatch',
+  'invalid_skills', 'invalid_intent_capabilities', 'invalid_capability_chain', 'intent_capabilities_too_large',
+]);
+
+function skillFailureCode(error: unknown): string {
+  const code = error instanceof Error ? error.message : '';
+  return SKILL_FAILURE_CODES.has(code) || /^manifest_[45]\d{2}$/.test(code)
+    ? code : 'manifest_unavailable';
+}
+
+async function skillRows(app: AppRecord, catalogs: CatalogDocument[], query: string, cache: ManifestCache) {
+  const result = await capabilitiesOf(app, cache);
+  const rows: AppRecord[] = [];
+  for (const skill of result.skills) {
+    if (query && ![skill.id, skill.name, skill.description, ...list(skill.keywords)]
+      .map(value => str(value)).join(' ').toLowerCase().includes(query)) continue;
+    rows.push({
+      appId: appIdOf(app), kind: appKindOf(app), appName: str(app.name) || appIdOf(app),
+      version: str(app.version) || null, skill, capabilitySource: result.source,
+      provenance: catalogMetaFor(app, catalogs),
+    });
+  }
+  return rows;
+}
+
+async function listSkills(input: AppRecord, cache: ManifestCache) {
+  const query = str(input.query, 120).toLowerCase();
+  const base = {
+    schemaVersion: 1, skillSchemaVersion: 'neoos.skill-manifest/v1',
+    readOnly: true, canSign: false, canBroadcast: false,
+  };
+  if (input.appId !== undefined) {
+    const id = typeof input.appId === 'string' ? input.appId.trim() : '';
+    if (!APP_ID.test(id)) fail('app_id_invalid');
+    const { app, catalogs } = await findApp(id);
+    const skills = await skillRows(app, catalogs, query, cache);
+    return { ...base, count: skills.length, skills };
+  }
+
+  // Catalog validation is still all-or-nothing. Only an individual app's
+  // failure can be reported as incomplete discovery. No inferred skill rows.
+  const { apps, catalogs } = await loadApps();
+  const results = new Array<AppRecord[] | string>(apps.length);
+  let next = 0;
+  async function worker() {
+    while (next < apps.length) {
+      const index = next++;
+      try {
+        results[index] = await skillRows(apps[index], catalogs, query, cache);
+      } catch (error) {
+        results[index] = skillFailureCode(error);
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(SKILL_CONCURRENCY, apps.length) }, worker));
+
+  const skills: AppRecord[] = [];
+  const failures: AppRecord[] = [];
+  let failedAppCount = 0;
+  for (const [index, result] of results.entries()) {
+    if (typeof result !== 'string') {
+      skills.push(...result);
+      continue;
+    }
+    failedAppCount++;
+    if (failures.length < MAX_SKILL_FAILURES) {
+      const app = apps[index];
+      failures.push({ appId: appIdOf(app), kind: appKindOf(app), code: result });
+    }
+  }
+  return {
+    ...base, count: skills.length, skills, partial: failedAppCount > 0,
+    scannedAppCount: apps.length, failedAppCount, failures,
+    failuresTruncated: failedAppCount > failures.length,
+  };
+}
+
 export const APP_INTENT_TOOLS = new Set(['list_apps', 'list_skills', 'get_app_capabilities', 'draft_app_intent']);
 
 export async function dispatchAppIntentTool(name: string, input: AppRecord): Promise<Record<string, unknown>> {
   if (!APP_INTENT_TOOLS.has(name)) fail('unknown_app_intent_tool');
   if (name === 'list_apps') return listApps(input);
 
-  if (name === 'list_skills') {
-    const requestedAppId = input.appId === undefined ? '' : str(input.appId, 200);
-    if (requestedAppId && !APP_ID.test(requestedAppId)) fail('app_id_invalid');
-    const query = str(input.query, 120).toLowerCase();
-    const appsAndCatalogs = requestedAppId ? null : await loadApps();
-    const found = requestedAppId ? await findApp(requestedAppId) : null;
-    const apps = found ? [found.app] : appsAndCatalogs!.apps;
-    const catalogs = found ? found.catalogs : appsAndCatalogs!.catalogs;
-    const selected = apps;
-    const rows: AppRecord[] = [];
-    for (const app of selected) {
-      const result = await capabilitiesOf(app);
-      for (const skill of result.skills) {
-        const haystack = [str(skill.id), str(skill.name), str(skill.description), ...list(skill.keywords).map((x) => str(x))].join(' ').toLowerCase();
-        if (query && !haystack.includes(query)) continue;
-        rows.push({ appId: appIdOf(app), kind: appKindOf(app), appName: str(app.name) || appIdOf(app), version: str(app.version) || null, skill, capabilitySource: result.source, provenance: catalogMetaFor(app, catalogs) });
-      }
-    }
-    return { schemaVersion: 1, skillSchemaVersion: 'neoos.skill-manifest/v1', readOnly: true, canSign: false, canBroadcast: false, count: rows.length, skills: rows };
-  }
+  const cache = manifestCache;
+  if (name === 'list_skills') return listSkills(input, cache);
 
-  const normalized = normalizeInput(input); const { app, catalogs } = await findApp(normalized.appId); const capabilityResult = await capabilitiesOf(app); const capabilities = capabilityResult.capabilities;
-  if (name === 'get_app_capabilities') return { schemaVersion: 1, intentSchemaVersion: 'neoos.intent-capabilities/v1', skillSchemaVersion: 'neoos.skill-manifest/v1', appId: normalized.appId, kind: appKindOf(app), appName: str(app.name) || normalized.appId, version: str(app.version) || null, capabilities, skills: capabilityResult.skills, capabilitySource: capabilityResult.source, provenance: catalogMetaFor(app, catalogs), transactionsEnabled: obj(app.platform).transactions ?? null, readOnly: true, canSign: false, canBroadcast: false };
+  const normalized = normalizeInput(input);
+  const { app, catalogs } = await findApp(normalized.appId);
+  const capabilityResult = await capabilitiesOf(app, cache).catch((error: unknown) => {
+    if (!(error instanceof AppReleaseError)) throw error;
+    // A rejected manifest may be missing or belong to another title. Use
+    // only the already validated, active catalog record for a preview link.
+    throw new AppReleaseError(error.message, {
+      appId: appIdOf(app), kind: appKindOf(app), name: str(app.name, 120) || appIdOf(app), version: str(app.version, 64),
+    });
+  });
+  const capabilities = capabilityResult.capabilities;
+  const appNetworks = appNetworksOf(app);
+  if (name === 'get_app_capabilities') {
+    const requested = normalized.network;
+    const appSupported = requested !== undefined && appNetworks.includes(requested);
+    return {
+      schemaVersion: 1, intentSchemaVersion: 'neoos.intent-capabilities/v1', skillSchemaVersion: 'neoos.skill-manifest/v1',
+      appId: normalized.appId, kind: appKindOf(app), appName: str(app.name) || normalized.appId, version: str(app.version) || null,
+      supportedNetworks: appNetworks,
+      ...(requested && { networkScope: {
+        network: requested, appSupported,
+        capabilityIds: appSupported ? capabilities.filter(cap => matchesCapabilityNetwork(cap, requested)).map(cap => cap.id) : [],
+      } }),
+      capabilities, skills: capabilityResult.skills, capabilitySource: capabilityResult.source,
+      provenance: catalogMetaFor(app, catalogs), transactionsEnabled: obj(app.platform).transactions ?? null,
+      readOnly: true, canSign: false, canBroadcast: false,
+    };
+  }
   if (!normalized.action) fail('action_required');
   const capability = capabilities.find((candidate) => str(candidate.id ?? candidate.action, 100) === normalized.action || str(candidate.method, 100) === normalized.action); if (!capability) fail('action_not_declared');
-  const appNetworks = appNetworksOf(app); const chain = str(capability.chain, 16).toLowerCase(); if (!['n3', 'neox', 'both'].includes(chain)) fail('invalid_capability_chain');
-  const chainNetworks = appNetworks.filter((network) => chain === 'n3' ? network.startsWith('neo-n3-') : chain === 'neox' ? network.startsWith('neo-x-') : true); const supported = capability.networks === undefined ? chainNetworks : chainNetworks.filter((network) => list(capability.networks).includes(network));
+  if (!['n3', 'neox', 'both'].includes(str(capability.chain, 16))) fail('invalid_capability_chain');
+  const supported = appNetworks.filter(network => matchesCapabilityNetwork(capability, network));
   const network = normalized.network || str(app.default_network ?? app.defaultNetwork) || supported[0] || null; if (!network || !supported.includes(network)) fail('network_not_supported');
   const requiresSignature = str(capability.mode, 32).toLowerCase() === 'write' || capability.requiresUserSignature === true; const { missing, errors } = validateIntentParams(capability, normalized.params);
   if (requiresSignature && obj(app.platform).transactions !== undefined && obj(app.platform).transactions !== true) errors.push({ code: 'transactions_disabled', field: 'action', message: 'This app has not enabled transactions.' });
@@ -497,4 +653,4 @@ export async function dispatchAppIntentTool(name: string, input: AppRecord): Pro
   return { ...intentBase, intentId: `intent_${canonicalHash(fingerprint)}` };
 }
 
-export function clearAppIntentCatalogCache(): void { pendingCatalogs.clear(); cachedCatalogs = new Map(); manifestCache = new Map(); }
+export function clearAppIntentCatalogCache(): void { pendingCatalogs.clear(); cachedCatalogs = new Map(); manifestCache = createManifestCache(); }

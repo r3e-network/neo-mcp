@@ -1,5 +1,5 @@
 import { ProtocolError, ProtocolErrorCode } from '@modelcontextprotocol/server';
-import { NeoMcpError, ErrorType } from './errors';
+import { AppReleaseError, NeoMcpError, ErrorType } from './errors';
 import { logger } from './logger';
 
 /**
@@ -123,10 +123,19 @@ function safeKnownError(errorMessage: string): { message: string; code: Protocol
  * @param error Error to handle
  * @returns MCP-compatible error response
  */
-export function handleError(error: unknown): { error: { message: string, code: ProtocolErrorCode } } {
+export function handleError(error: unknown): { error: { message: string, code: ProtocolErrorCode, category?: 'app_release_unverified', catalogEntry?: AppReleaseError['catalogEntry'] } } {
   // Log the error for debugging
   const errObj = error as Record<string, unknown>;
   logger.error('Error occurred:', { error: String(error), stack: typeof errObj?.stack === 'string' ? errObj.stack : undefined });
+
+  if (error instanceof AppReleaseError) {
+    return { error: {
+      message: 'This app or game release could not be verified.',
+      code: ProtocolErrorCode.InternalError,
+      category: 'app_release_unverified',
+      ...(error.catalogEntry && { catalogEntry: error.catalogEntry }),
+    } };
+  }
 
   // If it's already an MCP error, use it directly
   if (error instanceof ProtocolError) {
