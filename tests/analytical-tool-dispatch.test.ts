@@ -743,19 +743,22 @@ describe('callTool analytical dispatch', () => {
   });
 
   test('n3_list_transactions_by_address maps skip->offset and clamps limit to 100', async () => {
-    const fetchMock = jest.fn().mockResolvedValue(jsonResponse({ data: [] }));
+    const fetchMock = jest.fn().mockResolvedValue(jsonResponse({ data: [], meta: {
+      view: 'history-v1', network: 'mainnet', address: VALID_N3_ADDRESS, limit: 100, offset: 10, count: 0,
+    } }));
     global.fetch = fetchMock as any;
 
-    await callTool(
+    const response = await callTool(
       'n3_list_transactions_by_address',
       { address: VALID_N3_ADDRESS, limit: 5000, skip: 10 },
       emptyNeoServices,
       emptyContractServices,
     );
 
+    expect(response.result).toHaveProperty('data', []);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock.mock.calls[0][0]).toBe(
-      `${N3_MAINNET}/accounts/${VALID_N3_ADDRESS}/transactions?limit=100&offset=10`,
+      `${N3_MAINNET}/accounts/${VALID_N3_ADDRESS}/transactions?limit=100&offset=10&view=history-v1`,
     );
   });
 

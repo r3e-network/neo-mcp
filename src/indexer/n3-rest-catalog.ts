@@ -333,8 +333,8 @@ const ENTRIES: Record<string, CatalogEntry> = {
     pathTemplate: 'accounts/{address}/transactions',
     pathParam: ADDRESS_PARAM,
     category: 'address',
-    summary: 'Transactions involving an address, newest first.',
-    queryParams: pagination(),
+    summary: 'Indexed sender or signer transactions, newest first. Continue with next_cursor as cursor without offset.',
+    queryParams: { ...pagination(), cursor: { type: 'rankCursor' }, view: { type: 'string', values: ['history-v1'] } },
   },
   list_address_transfers: {
     pathTemplate: 'accounts/{address}/transfers',

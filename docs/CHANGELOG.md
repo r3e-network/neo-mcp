@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.3.0-rc.21] - 2026-12-13
+
+### Added
+- Continue indexed N3 transaction history by address-scoped cursor. Both explorer tool paths request script-free pages and check ordering, roles and continuation boundaries.
+
 ## [4.3.0-rc.20] - 2026-12-13
 
 ### Fixed

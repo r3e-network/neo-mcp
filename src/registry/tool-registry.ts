@@ -154,14 +154,14 @@ function dropPagination(args: Record<string, unknown>): Record<string, unknown> 
 /** n3 curated/node handler args: identity, minus undefined network. */
 const n3Args: ArgMapper = (args) => passNetwork(args);
 
-const rankedFields = {
+const cursorPageFields = {
   ...paginationFields,
   cursor: z.string().regex(RANK_CURSOR).optional().describe('N3 only. Copy next_cursor exactly and omit skip.'),
 };
-function rankedArgs(key: 'contractHash' | 'address'): ArgMapper {
+function cursorPageArgs(key: 'contractHash' | 'address'): ArgMapper {
   return (args) => {
     if (args.skip !== undefined && args.cursor !== undefined) {
-      throw new ValidationError('Use either cursor or skip for N3 balance pages');
+      throw new ValidationError('Use either cursor or skip for N3 pages');
     }
     return n3Args(pick(args, [key, 'limit', 'skip', 'cursor', 'network']));
   };
@@ -1534,22 +1534,25 @@ const SPECS: PublicToolSpec[] = [
   },
   {
     name: 'explorer_list_address_transactions',
-    description: 'Explorer analytics: list transactions involving an address, newest first.',
+    description: 'Explorer analytics: list transactions involving an address, newest first. N3 covers sender and signer roles. Use next_cursor to continue and treat incomplete fees as unknown.',
     inputSchema: {
       ...chainField(CHAINS),
       address: z.string().describe('Neo N3 address/script hash, or Neo X 0x address'),
-      ...paginationFields,
+      ...cursorPageFields,
       ...networkField,
     },
     chains: CHAINS,
     routes: {
       n3: {
         internalName: 'n3_list_transactions_by_address',
-        mapArgs: (args) => n3Args(pick(args, ['address', 'limit', 'skip', 'network'])),
+        mapArgs: cursorPageArgs('address'),
       },
       neox: {
         internalName: 'x_list_transactions_by_address',
-        mapArgs: xExplorerArgs(['address']),
+        mapArgs: (args) => {
+          if (args.cursor !== undefined) throw new ValidationError('History cursor is only supported on N3');
+          return xExplorerArgs(['address'])(args);
+        },
       },
     },
   },
@@ -1584,14 +1587,14 @@ const SPECS: PublicToolSpec[] = [
       address: z.string().describe(
         'Neo N3 Base58 account address or Neo X 0x address',
       ),
-      ...rankedFields,
+      ...cursorPageFields,
       ...networkField,
     },
     chains: CHAINS,
     routes: {
       n3: {
         internalName: 'n3_assets_held_by_address',
-        mapArgs: rankedArgs('address'),
+        mapArgs: cursorPageArgs('address'),
       },
       neox: {
         internalName: 'x_fura_address_tokens',
@@ -1613,14 +1616,14 @@ const SPECS: PublicToolSpec[] = [
       contractHash: z.string().describe(
         'Token contract script hash (Neo N3) or 0x token contract address (Neo X)',
       ),
-      ...rankedFields,
+      ...cursorPageFields,
       ...networkField,
     },
     chains: CHAINS,
     routes: {
       n3: {
         internalName: 'n3_asset_holders',
-        mapArgs: rankedArgs('contractHash'),
+        mapArgs: cursorPageArgs('contractHash'),
       },
       neox: {
         internalName: 'x_token_holders',
