@@ -12,7 +12,7 @@
 
 The two HTTP servers are unrelated and configured separately. See [Remote MCP 2026 HTTP](#remote-mcp-2026-http) and [docs/remote-mcp-transport.md](./docs/remote-mcp-transport.md).
 
-Current version: `4.3.0-rc.21`. Node.js `>=22` is required. Version 4 speaks only
+Current version: `4.3.0-rc.22`. Node.js `>=22` is required. Version 4 speaks only
 MCP `2026-07-28`; clients using the removed initialization/session protocol are
 rejected rather than downgraded.
 
@@ -437,7 +437,15 @@ N3 `explorer_list_address_transactions` and `query_explorer` method
 with `meta.next_cursor` as `cursor`, omitting `skip` or `offset`. Rows describe
 sender or signer participation. Treat `fees_incomplete` as unknown fees.
 
-Deploy Fura's `history-v1` and `activity-v1` support before switching on this candidate.
+N3 `explorer_list_address_transfers` and the catalog endpoint
+`list_address_transfers` return individual NEP-17 and NEP-11 events.
+Filter by `standard` or omit it for both. Copy `meta.next_cursor` into
+`cursor` with the same scope, omitting skip and offset. A transaction can
+contain multiple notifications. Keep execution and notification indices,
+contract, standard and NFT ID. An `amount_unknown` flag overrides the
+compatibility amount. Decimal precision can be absent.
+
+Deploy Fura's `events-v1`, `history-v1` and `activity-v1` support before switching on this candidate.
 `explorer_get_address` and `query_explorer` endpoint `get_address_summary`
 accept an N3 address or 0x script hash. They return distinct transactions
 sent or signed by the address, plus the first and last such block heights.

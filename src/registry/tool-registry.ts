@@ -1559,21 +1559,28 @@ const SPECS: PublicToolSpec[] = [
   {
     name: 'explorer_list_address_transfers',
     description:
-      'Explorer analytics: list token transfers for an address (NEP-17 on Neo N3, '
-      + 'ERC-20/721/1155 on Neo X).',
+      'Explorer analytics: list token transfers for an address (NEP-17 and NEP-11 on Neo N3, '
+      + 'ERC-20/721/1155 on Neo X). On N3, amounts are raw units. Treat amount_unknown as unavailable.',
     inputSchema: {
       ...chainField(CHAINS),
       address: z.string().describe('Neo N3 address/script hash, or Neo X 0x address'),
-      ...paginationFields,
+      standard: z.enum(['nep17', 'nep11']).optional().describe('N3 only. Omit to include both standards.'),
+      ...cursorPageFields,
       ...networkField,
     },
     chains: CHAINS,
     routes: {
       n3: {
         internalName: 'n3_list_transfers_by_address',
-        mapArgs: (args) => n3Args(pick(args, ['address', 'limit', 'skip', 'network'])),
+        mapArgs: (args) => ({ ...cursorPageArgs('address')(args), ...pick(args, ['standard']) }),
       },
-      neox: { internalName: 'x_list_token_transfers', mapArgs: xExplorerArgs(['address']) },
+      neox: {
+        internalName: 'x_list_token_transfers',
+        mapArgs: (args) => {
+          if (args.cursor !== undefined || args.standard !== undefined) throw new ValidationError('Transfer cursor and standard require N3');
+          return xExplorerArgs(['address'])(args);
+        },
+      },
     },
   },
   {

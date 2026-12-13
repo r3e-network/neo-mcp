@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.3.0-rc.22] - 2026-12-13
+
+### Added
+- Page N3 transfers by event across both token standards or filter by standard. Validate account, standard, event keys and continuation boundaries on both tools.
+
 ## [4.3.0-rc.21] - 2026-12-13
 
 ### Added

@@ -340,9 +340,11 @@ const ENTRIES: Record<string, CatalogEntry> = {
     pathTemplate: 'accounts/{address}/transfers',
     pathParam: ADDRESS_PARAM,
     category: 'address',
-    summary: 'Token transfers involving an address, newest first.',
+    summary: 'Indexed NEP-17 and NEP-11 transfer events. Omit standard for both. Use next_cursor without offset.',
     queryParams: {
       ...pagination(),
+      cursor: { type: 'rankCursor' },
+      view: { type: 'string', values: ['events-v1'] },
       standard: { type: 'string', values: ['nep17', 'nep11'] },
     },
   },

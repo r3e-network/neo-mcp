@@ -35,6 +35,7 @@ import { assertAllowedN3Endpoint, buildN3EndpointRequest } from '../indexer/n3-r
 import { postBlockscoutGraphql } from '../contracts/blockscout-graphql-client';
 import { n3UsdDirectory } from './n3-usd-directory';
 import { ValidationError } from '../utils/errors';
+import { checkAccountEvents, eventBoundary } from '../indexer/account-events';
 import { accountHistory, historyBoundary } from '../indexer/account-history';
 import { accountSnapshot } from '../indexer/account-snapshot';
 import { tryGetAddressFromScriptHash } from '../metadata/known-accounts';
@@ -468,7 +469,8 @@ async function dispatchN3RestEndpoint(
     const desc = assertAllowedN3Endpoint(endpoint);
     const snapshot = endpoint === 'get_address_summary';
     const history = endpoint === 'list_address_transactions';
-    if ((snapshot || history) && typeof params.address === 'string' && /^0x[0-9a-f]{40}$/i.test(params.address)) {
+    const events = endpoint === 'list_address_transfers';
+    if ((snapshot || history || events) && typeof params.address === 'string' && /^0x[0-9a-f]{40}$/i.test(params.address)) {
       params = { ...params, address: tryGetAddressFromScriptHash(params.address) };
     }
     const { path, params: query } = buildN3EndpointRequest(desc, params);
@@ -477,6 +479,11 @@ async function dispatchN3RestEndpoint(
       query.limit ??= 20;
       if (query.cursor) historyBoundary(network, String(params.address), query.cursor);
     }
+    if (events) {
+      query.view = 'events-v1';
+      query.limit ??= 20;
+      if (query.cursor) eventBoundary(network, String(params.address), String(query.standard ?? 'all'), query.cursor);
+    }
     if (snapshot) query.view = 'activity-v1';
     if (endpoint === 'list_address_balances') {
       query.view = 'assets-v1';
@@ -484,6 +491,7 @@ async function dispatchN3RestEndpoint(
     }
     if (endpoint === 'list_token_holders') query.view = 'ranks-v1';
     const result = await fetchN3Index(network, path, query);
+    if (events) checkAccountEvents(result, network, String(params.address), query);
     if (history) return createSuccessResponse(accountHistory(result, network, String(params.address), query));
     if (snapshot) return createSuccessResponse(accountSnapshot(result, network, String(params.address)));
     if (endpoint === 'list_address_balances') checkRankedPage(result, network, String(params.address), query);
@@ -510,6 +518,8 @@ async function handleN3ListTransactionsByAddress(input: Record<string, unknown>)
 async function handleN3ListTransfersByAddress(input: Record<string, unknown>): Promise<unknown> {
   return dispatchN3RestEndpoint(input, 'list_address_transfers', {
     address: input.address,
+    cursor: input.cursor,
+    standard: input.standard,
     limit: input.limit,
     offset: input.skip,
   });
@@ -606,7 +616,8 @@ async function handleQueryIndexer(input: Record<string, unknown>): Promise<unkno
     const source = (input.params && typeof input.params === 'object' && !Array.isArray(input.params))
       ? (input.params as Record<string, unknown>)
       : flat;
-    if (input.method === 'get_address_summary' || input.method === 'list_address_transactions' || input.method === 'list_token_holders' || input.method === 'list_address_balances') {
+    if (input.method === 'get_address_summary' || input.method === 'list_address_transactions' ||
+        input.method === 'list_address_transfers' || input.method === 'list_token_holders' || input.method === 'list_address_balances') {
       return dispatchN3RestEndpoint(input, input.method, source);
     }
     const daily = input.method === 'analytics_daily';
