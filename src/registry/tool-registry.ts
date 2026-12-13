@@ -1063,8 +1063,9 @@ const SPECS: PublicToolSpec[] = [
   {
     name: 'explorer_get_address',
     description:
-      'Explorer analytics: get the indexed account summary for an address (balances, type, '
-      + 'tags, first-seen).',
+      'N3 indexed address activity: distinct sender or signer transactions (is_capped means more than 10000), '
+      + 'first and last such blocks, and NEP-17/11 transfer presence. Use get_balance for live balances. '
+      + 'Neo X returns its native explorer address record.',
     inputSchema: {
       ...chainField(CHAINS),
       address: z.string().describe('Neo N3 address/script hash, or Neo X 0x address'),

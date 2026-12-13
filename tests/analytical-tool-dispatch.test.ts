@@ -1,3 +1,4 @@
+import { wallet } from '@cityofzion/neon-js';
 import { callTool } from '../src/handlers/tool-handler';
 import { NeoService, NeoNetwork } from '../src/services/neo-service';
 import { ContractService } from '../src/contracts/contract-service';
@@ -37,9 +38,29 @@ describe('callTool analytical dispatch', () => {
   // Each vetted endpoint KEY + typed params is rebuilt into a concrete REST path by the guard
   // and GET-fetched at `${N3_MAINNET}/<path>` — never a model-authored path (SSRF/traversal-proof).
 
+  const snapshot = { data: {
+    view: 'activity-v1', network: 'mainnet', address: VALID_N3_ADDRESS, tx_total: 3,
+    is_capped: false, first_tx_block: 0, last_tx_block: 20,
+    has_nep17_transfers: true, has_nep11_transfers: false,
+  } };
+
+  test('converts a script hash and rejects unconfirmed or inconsistent summaries', async () => {
+    const address = '0x' + wallet.getScriptHashFromAddress(VALID_N3_ADDRESS);
+    const read = () => callTool('n3_get_address', { address }, emptyNeoServices, emptyContractServices);
+    global.fetch = jest.fn().mockResolvedValue(jsonResponse({ data: { ...snapshot.data, nep17_net_raw: '99' } }));
+    expect((await read()).result).toEqual(snapshot);
+    for (const patch of [
+      { view: undefined }, { address: VALID_N3_TARGET }, { network: 'testnet' }, { is_capped: true },
+      { tx_total: 0 }, { tx_total: 10001 }, { first_tx_block: 21 }, { last_tx_block: null },
+    ]) {
+      global.fetch = jest.fn().mockResolvedValue(jsonResponse({ data: { ...snapshot.data, ...patch } }));
+      expect((await read()).error).toBeDefined();
+    }
+  });
+
   test('routes n3_get_address to the n3index REST API with a validated base58 address', async () => {
     const fetchMock = jest.fn().mockResolvedValue(
-      jsonResponse({ data: { address: VALID_N3_ADDRESS } }),
+      jsonResponse(snapshot),
     );
     global.fetch = fetchMock as any;
 
@@ -52,14 +73,14 @@ describe('callTool analytical dispatch', () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toBe(`${N3_MAINNET}/accounts/${VALID_N3_ADDRESS}`);
+    expect(url).toBe(`${N3_MAINNET}/accounts/${VALID_N3_ADDRESS}?view=activity-v1`);
     expect(init.method).toBe('GET');
-    expect(response.result).toEqual({ data: { address: VALID_N3_ADDRESS } });
+    expect(response.result).toEqual(snapshot);
   });
 
   test('query_indexer routes a vetted endpoint to the mainnet REST path with a substituted segment', async () => {
     const fetchMock = jest.fn().mockResolvedValue(
-      jsonResponse({ data: { address: VALID_N3_ADDRESS } }),
+      jsonResponse(snapshot),
     );
     global.fetch = fetchMock as any;
 
@@ -73,9 +94,9 @@ describe('callTool analytical dispatch', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0];
     // Mainnet only: no network param on the tool, resolveIndexerNetwork -> mainnet.
-    expect(url).toBe(`${N3_MAINNET}/accounts/${VALID_N3_ADDRESS}`);
+    expect(url).toBe(`${N3_MAINNET}/accounts/${VALID_N3_ADDRESS}?view=activity-v1`);
     expect(init.method).toBe('GET');
-    expect(response.result).toEqual({ data: { address: VALID_N3_ADDRESS } });
+    expect(response.result).toEqual(snapshot);
   });
 
   test.each(['Market & pool', VALID_N3_TOKEN_HASH])('filters the paginated N3 registry by %s', async (search) => {

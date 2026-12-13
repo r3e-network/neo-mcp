@@ -289,7 +289,7 @@ const ENTRIES: Record<string, CatalogEntry> = {
     pathTemplate: 'accounts/{address}',
     pathParam: ADDRESS_PARAM,
     category: 'address',
-    summary: 'Account summary (first/last seen, balances count, activity) for an address.',
+    summary: 'N3 indexed sender/signer transaction count (capped at 10000), block range and transfer presence. No balances.',
   },
   analyze_address: {
     pathTemplate: 'accounts/{address}/intelligence',

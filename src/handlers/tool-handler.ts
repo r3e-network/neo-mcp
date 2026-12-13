@@ -35,6 +35,8 @@ import { assertAllowedN3Endpoint, buildN3EndpointRequest } from '../indexer/n3-r
 import { postBlockscoutGraphql } from '../contracts/blockscout-graphql-client';
 import { n3UsdDirectory } from './n3-usd-directory';
 import { ValidationError } from '../utils/errors';
+import { accountSnapshot } from '../indexer/account-snapshot';
+import { tryGetAddressFromScriptHash } from '../metadata/known-accounts';
 import { checkRankedPage } from '../indexer/ranked-page';
 import { candidatePage } from '../indexer/candidate-page';
 import { observedFees } from '../indexer/fee-snapshot';
@@ -463,13 +465,19 @@ async function dispatchN3RestEndpoint(
     assertIndexerAvailable(endpoint);
     const network = resolveIndexerNetwork(input);
     const desc = assertAllowedN3Endpoint(endpoint);
+    const snapshot = endpoint === 'get_address_summary';
+    if (snapshot && typeof params.address === 'string' && /^0x[0-9a-f]{40}$/i.test(params.address)) {
+      params = { ...params, address: tryGetAddressFromScriptHash(params.address) };
+    }
     const { path, params: query } = buildN3EndpointRequest(desc, params);
+    if (snapshot) query.view = 'activity-v1';
     if (endpoint === 'list_address_balances') {
       query.view = 'assets-v1';
       query.limit ??= 20;
     }
     if (endpoint === 'list_token_holders') query.view = 'ranks-v1';
     const result = await fetchN3Index(network, path, query);
+    if (snapshot) return createSuccessResponse(accountSnapshot(result, network, String(params.address)));
     if (endpoint === 'list_address_balances') checkRankedPage(result, network, String(params.address), query);
     if (endpoint === 'list_token_holders') checkRankedPage(result, network, String(params.hash).trim(), query);
     return createSuccessResponse(result);
@@ -589,7 +597,7 @@ async function handleQueryIndexer(input: Record<string, unknown>): Promise<unkno
     const source = (input.params && typeof input.params === 'object' && !Array.isArray(input.params))
       ? (input.params as Record<string, unknown>)
       : flat;
-    if (input.method === 'list_token_holders' || input.method === 'list_address_balances') {
+    if (input.method === 'get_address_summary' || input.method === 'list_token_holders' || input.method === 'list_address_balances') {
       return dispatchN3RestEndpoint(input, input.method, source);
     }
     const daily = input.method === 'analytics_daily';

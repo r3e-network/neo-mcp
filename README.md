@@ -12,7 +12,7 @@
 
 The two HTTP servers are unrelated and configured separately. See [Remote MCP 2026 HTTP](#remote-mcp-2026-http) and [docs/remote-mcp-transport.md](./docs/remote-mcp-transport.md).
 
-Current version: `4.3.0-rc.19`. Node.js `>=22` is required. Version 4 speaks only
+Current version: `4.3.0-rc.20`. Node.js `>=22` is required. Version 4 speaks only
 MCP `2026-07-28`; clients using the removed initialization/session protocol are
 rejected rather than downgraded.
 
@@ -429,6 +429,16 @@ address context in the result, while the fixed NeoFS gateway remains global; thi
 the assistant from presenting a mainnet/testnet N3 context as a NeoFS gateway switch.
 Constructed N3 and Neo X proposals are returned with an unsigned-only boundary and are
 simulated before the Explorer exposes them to a wallet.
+
+### Neo N3 address activity
+
+Deploy Fura's `activity-v1` support before switching on this candidate.
+`explorer_get_address` and `query_explorer` endpoint `get_address_summary`
+accept an N3 address or 0x script hash. They return distinct transactions
+sent or signed by the address, plus the first and last such block heights.
+An `is_capped` response means more than 10,000 transactions. A transfer
+recipient can have zero such transactions and null bounds. Neither transfer
+flag indicates current ownership. Use `get_balance` for current balances.
 
 ### Neo N3 account assets
 

@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.3.0-rc.20] - 2026-12-13
+
+### Fixed
+- Use the indexed activity view for both N3 address summary tools. Count transactions once across sender and signer roles and keep transfer history separate from current balances.
+
 ## [4.3.0-rc.19] - 2026-12-13
 
 ### Fixed
