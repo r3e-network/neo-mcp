@@ -35,6 +35,7 @@ import { assertAllowedN3Endpoint, buildN3EndpointRequest } from '../indexer/n3-r
 import { postBlockscoutGraphql } from '../contracts/blockscout-graphql-client';
 import { n3UsdDirectory } from './n3-usd-directory';
 import { ValidationError } from '../utils/errors';
+import { observedFees } from '../indexer/fee-snapshot';
 import {
   N3_PROPOSAL_TOOLS,
   NEOX_PROPOSAL_TOOLS,
@@ -579,6 +580,10 @@ async function handleQueryIndexer(input: Record<string, unknown>): Promise<unkno
       : flat;
     const daily = input.method === 'analytics_daily';
     const { path, params } = buildN3EndpointRequest(desc, daily ? dailyParams(source) : source);
+    if (input.method === 'fee_snapshot') {
+      const sample = await fetchN3Index(network, path, { view: 'fees' });
+      return createSuccessResponse(observedFees(sample, network));
+    }
     const result = await fetchN3Index(network, path, params);
     return createSuccessResponse(daily ? dailyResult(result, network, Number(params.days ?? 30)) : result);
   } catch (error) {

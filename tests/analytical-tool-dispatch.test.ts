@@ -137,6 +137,43 @@ describe('callTool analytical dispatch', () => {
     expect(response.result).toBeUndefined();
   });
 
+  describe('fee_snapshot', () => {
+    const data = { network: 'testnet', window_count: 999, sample_count: 43, block_index: 55,
+      p25: '1', p50: '480000', p75: '90071992547409931234567' };
+    const get = (params = {}) => callTool('query_indexer', { method: 'fee_snapshot', network: 'testnet', params },
+      emptyNeoServices, emptyContractServices);
+    test('reads one aggregate and preserves fixed8 precision', async () => {
+      const fetchMock = jest.fn().mockResolvedValue(jsonResponse({ data: { ...data, txid: 'unused' },
+        evidence: { network: 'testnet', indexed_tip_block: 56, fresh: false } }));
+      global.fetch = fetchMock as any;
+      expect((await get()).result).toEqual({
+        data: { ...data, p25_gas: '0.00000001', p50_gas: '0.00480000', p75_gas: '900719925474099.31234567' },
+        evidence: { network: 'testnet', indexed_tip_block: 56, fresh: false },
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(fetchMock.mock.calls[0][0]).toBe('https://api.n3index.dev/testnet/transactions?view=fees');
+    });
+    test('represents empty samples without manufacturing a median', async () => {
+      global.fetch = jest.fn().mockResolvedValue(jsonResponse({ data: { ...data, sample_count: 0,
+        p25: null, p50: null, p75: null } })) as any;
+      expect((await get()).result).toMatchObject({ data: { p50_gas: null }, evidence: { fresh: null } });
+    });
+    test.each([{ data: [] }, { data, evidence: { network: 'mainnet' } },
+      ...[{ sample_count: 1000 }, { window_count: 1001 }, { network: 'mainnet' }, { p50: '0' },
+        { p75: '12' }, { p25: 1 }, { p25: '3.2' }, { block_index: -1 }, { sample_count: 0 }]
+        .map(change => ({ data: { ...data, ...change } }))])('rejects inconsistent data %j', async body => {
+      global.fetch = jest.fn().mockResolvedValue(jsonResponse(body)) as any;
+      expect((await get()).result).toBeUndefined();
+    });
+    test('takes no pagination or view parameters', async () => {
+      global.fetch = jest.fn() as any;
+      for (const params of [{ limit: 10 }, { view: 'export' }, { offset: 0 }]) {
+        expect((await get(params)).result).toBeUndefined();
+      }
+      expect(global.fetch).not.toHaveBeenCalled();
+    });
+  });
+
   test('query_indexer routes account graph reads to the selected network', async () => {
     const fetchMock = jest.fn().mockResolvedValue(
       jsonResponse({ data: { address: VALID_N3_ADDRESS, coverage: { complete: false } } }),

@@ -411,7 +411,7 @@ describe('N3_REST_CATALOG — invariants', () => {
   });
 
   it('reports the expected catalog endpoint count', () => {
-    expect(N3_REST_CATALOG.size).toBe(36);
+    expect(N3_REST_CATALOG.size).toBe(37);
   });
 
   it('exposes exactly the vetted semantic endpoint keys', () => {
@@ -426,6 +426,7 @@ describe('N3_REST_CATALOG — invariants', () => {
         'analyze_transaction',
         'investigate_transactions',
         'analytics_daily',
+        'fee_snapshot',
         'get_address_summary',
         'get_block',
         'get_contract',

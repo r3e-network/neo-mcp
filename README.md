@@ -12,7 +12,7 @@
 
 The two HTTP servers are unrelated and configured separately. See [Remote MCP 2026 HTTP](#remote-mcp-2026-http) and [docs/remote-mcp-transport.md](./docs/remote-mcp-transport.md).
 
-Current version: `4.3.0-rc.14`. Node.js `>=22` is required. Version 4 speaks only
+Current version: `4.3.0-rc.15`. Node.js `>=22` is required. Version 4 speaks only
 MCP `2026-07-28`; clients using the removed initialization/session protocol are
 rejected rather than downgraded.
 
@@ -25,6 +25,17 @@ as contracts are indexed. The count covers this search only. Check evidence
 freshness and compare contract hashes even when symbols match. Unknown supply
 is null. A name match cannot establish issuer identity, reserves or redemption.
 Use a separate token detail read for historical transfer statistics.
+
+## Observed Neo N3 fees
+
+Call `query_explorer` with `{"chain":"n3","network":"mainnet","endpoint":"fee_snapshot"}`.
+The network can also be `testnet`. No pagination is needed. This uses Fura's
+`transactions?view=fees` aggregate. The latest `window_count` transactions
+(up to 1,000) yield `sample_count` complete positive system plus network totals.
+Use `p25_gas`, `p50_gas` and `p75_gas` for display. The raw counterparts are
+strings in units of 10^-8 GAS. Empty samples have null ranks. The observation
+cannot predict confirmation speed or quote a specific transaction. Check
+`evidence.fresh` for index lag. A null value means freshness is unknown.
 
 ## Daily Neo N3 analytics
 

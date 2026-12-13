@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.3.0-rc.15] - 2026-12-13
+
+### Added
+- Read observed Neo N3 fee quartiles through `query_explorer` with the `fee_snapshot` endpoint. Preserve raw and exact GAS values and report sample coverage and index freshness.
+
 ## [4.3.0-rc.14] - 2026-12-13
 
 ### Changed

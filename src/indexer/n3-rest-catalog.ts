@@ -127,6 +127,11 @@ const ENTRIES: Record<string, CatalogEntry> = {
     summary: 'Recent Neo N3 blocks, newest first.',
     queryParams: pagination(),
   },
+  fee_snapshot: {
+    pathTemplate: 'transactions',
+    category: 'analytics',
+    summary: 'Observed N3 transaction fees. Positive system plus network totals from the latest 1,000 transactions, with P25, P50 and P75 in GAS.',
+  },
   list_transactions: {
     pathTemplate: 'transactions',
     category: 'transaction',

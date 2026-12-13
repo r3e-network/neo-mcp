@@ -1649,7 +1649,7 @@ const SPECS: PublicToolSpec[] = [
       + 'Unknown endpoints and params are rejected before any network call.',
     inputSchema: {
       ...chainField(CHAINS),
-      endpoint: z.string().describe('One of the vetted catalog endpoints for the selected chain'),
+      endpoint: z.string().describe('One of the vetted catalog endpoints. For observed Neo N3 network + system fees use fee_snapshot with no params. Read p25_gas, p50_gas and p75_gas as historical amounts, not estimates.'),
       params: z.record(z.string(), z.unknown()).optional().describe(
         'Typed params for the chosen endpoint. Only that endpoint\'s declared keys are accepted; '
         + 'Neo N3 pagination uses `offset` here (not `skip`).',
