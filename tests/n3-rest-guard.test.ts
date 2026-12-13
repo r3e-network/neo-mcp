@@ -215,7 +215,7 @@ describe('buildN3EndpointRequest — path construction (SSRF / traversal)', () =
       if (d.queryParams) {
         for (const [qk, qs] of Object.entries(d.queryParams)) {
           if (qs.required) {
-            input[qk] = qs.type === 'int' ? 1 : qs.type === 'txids' ? VALID_HASH : 'sample';
+            input[qk] = qs.type === 'int' ? 1 : qs.type === 'txids' ? VALID_HASH : qs.type === 'n3Address' ? VALID_ADDRESS : 'sample';
           }
         }
       }
@@ -411,7 +411,7 @@ describe('N3_REST_CATALOG — invariants', () => {
   });
 
   it('reports the expected catalog endpoint count', () => {
-    expect(N3_REST_CATALOG.size).toBe(37);
+    expect(N3_REST_CATALOG.size).toBe(39);
   });
 
   it('exposes exactly the vetted semantic endpoint keys', () => {
@@ -438,6 +438,8 @@ describe('N3_REST_CATALOG — invariants', () => {
         'list_address_transactions',
         'list_address_transfers',
         'list_blocks',
+        'list_candidates',
+        'get_candidate_by_address',
         'list_candidate_voters',
         'list_address_labels',
         'list_contract_calls',

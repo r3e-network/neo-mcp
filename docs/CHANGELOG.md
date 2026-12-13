@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.3.0-rc.16] - 2026-12-13
+
+### Added
+- Read sampled candidate pages and single-address registration from Fura, including exact votes, the observed block and explicit missing coverage.
+
 ## [4.3.0-rc.15] - 2026-12-13
 
 ### Added

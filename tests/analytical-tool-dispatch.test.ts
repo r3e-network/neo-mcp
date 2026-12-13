@@ -137,6 +137,47 @@ describe('callTool analytical dispatch', () => {
     expect(response.result).toBeUndefined();
   });
 
+  describe('sampled N3 governance', () => {
+    const address = 'NVHt5YtAnadMwntAVAJLUy36M2nLYKHUeK';
+    const network = 'mainnet';
+    const row = { publicKey: '036b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296',
+      address, votes: '900719925474099312340', active: true };
+    const meta = { basis: 'governance_snapshot', count: 1, total: 1, limit: 1, offset: 0, address };
+    const snapshot = { network, blockIndex: 123, totalVotes: row.votes, committeeCount: 1 };
+    const page = { data: [row], network, evidence: { network }, snapshot, meta };
+    const get = (params: Record<string, unknown> = { address }, method = 'get_candidate_by_address') =>
+      callTool('query_indexer', { method, network, params }, emptyNeoServices, emptyContractServices);
+    test.each([page, { ...page, data: [], meta: { ...meta, count: 0 } },
+      { ...page, data: [{ ...row, votes: '0' }], snapshot: { ...snapshot, totalVotes: '0' } },
+      { ...page, data: [], snapshot: null, meta: { ...meta, count: 0, total: null, basis: 'unavailable' } }
+    ])('keeps registration and observation distinct %#', async body => {
+      const mock = jest.fn().mockResolvedValue(jsonResponse(body));
+      global.fetch = mock as any;
+      expect((await get()).result).toEqual(body);
+      expect(mock.mock.calls[0][0]).toBe('https://api.n3index.dev/mainnet/governance/candidates?address=' + address);
+    });
+    test('checks arbitrary offsets and global totals', async () => {
+      const body = { ...page, meta: { ...meta, address: undefined, total: 4, limit: 2, offset: 3 } };
+      global.fetch = jest.fn().mockResolvedValue(jsonResponse(body)) as any;
+      expect((await get({ limit: 2, offset: 3 }, 'list_candidates')).result).toEqual(body);
+      expect((await get({ limit: 2 }, 'list_candidates')).result).toBeUndefined();
+    });
+    test.each([{ evidence: { network: 'testnet' } }, { snapshot: null }, { meta: { ...meta, address: undefined } },
+      ...[{ votes: 1 }, { votes: '1' }, { publicKey: '02' + row.publicKey.slice(2) }, { active: false },
+        { address: 'NLveEWWA7cAAKZ2pQMZraQ9TqMJbtMiGSm' }].map(change => ({ data: [{ ...row, ...change }] }))
+    ])('rejects inconsistent result %#', async change => {
+      global.fetch = jest.fn().mockResolvedValue(jsonResponse({ ...page, ...change })) as any;
+      expect((await get()).result).toBeUndefined();
+    });
+    test('rejects mixed modes and invalid addresses before fetching', async () => {
+      global.fetch = jest.fn() as any;
+      for (const params of [{}, { address, offset: 0 }, { address: address.slice(0, -1) + 'A' }]) {
+        expect((await get(params)).result).toBeUndefined();
+      }
+      expect(global.fetch).not.toHaveBeenCalled();
+    });
+  });
+
   describe('fee_snapshot', () => {
     const data = { network: 'testnet', window_count: 999, sample_count: 43, block_index: 55,
       p25: '1', p50: '480000', p75: '90071992547409931234567' };

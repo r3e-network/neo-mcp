@@ -12,7 +12,7 @@
 
 The two HTTP servers are unrelated and configured separately. See [Remote MCP 2026 HTTP](#remote-mcp-2026-http) and [docs/remote-mcp-transport.md](./docs/remote-mcp-transport.md).
 
-Current version: `4.3.0-rc.15`. Node.js `>=22` is required. Version 4 speaks only
+Current version: `4.3.0-rc.16`. Node.js `>=22` is required. Version 4 speaks only
 MCP `2026-07-28`; clients using the removed initialization/session protocol are
 rejected rather than downgraded.
 
@@ -25,6 +25,18 @@ as contracts are indexed. The count covers this search only. Check evidence
 freshness and compare contract hashes even when symbols match. Unknown supply
 is null. A name match cannot establish issuer identity, reserves or redemption.
 Use a separate token detail read for historical transfer statistics.
+
+## Sampled N3 candidates
+
+Use `query_explorer` with `{"chain":"n3","network":"mainnet","endpoint":"list_candidates","params":{"limit":20,"offset":0}}`.
+For an individual lookup choose `get_candidate_by_address` and supply only
+`params.address`, a Neo N3 address. Both endpoints also accept testnet.
+`meta.total` and `snapshot.totalVotes` cover all registered candidates.
+`active` indicates committee membership. The sample at `snapshot.blockIndex`
+may trail the chain. When `meta.basis` is `unavailable`, registration is
+unknown. An empty address lookup with `governance_snapshot` indicates absence
+at that block. A registered candidate can have zero votes. Pass its public key
+to `list_candidate_voters` for voting events, whose amounts can differ.
 
 ## Observed Neo N3 fees
 

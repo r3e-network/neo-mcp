@@ -268,6 +268,7 @@ function buildQueryParams(
 
 /** Validate one query value against its declared type (clamped integer / sanitized string). */
 function validateQueryValue(key: string, spec: QueryParamSpec, value: unknown): number | string {
+  if (spec.type === 'n3Address') return validateAddress(value as string);
   if (spec.type === 'int') {
     if (typeof value !== 'number' && typeof value !== 'string') {
       throw new ValidationError(`Query parameter "${key}" must be a non-negative integer`);

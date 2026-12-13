@@ -42,6 +42,7 @@ export type N3PathParamType =
 
 /** How the guard validates a query-string value. */
 export type QueryParamType =
+  | 'n3Address'
   | 'int' // validateInteger, then clamped to the per-key cap (limit<=100, offset<=10000)
   | 'string' // sanitizeString, 1..N chars, non-empty
   | 'txids'; // one to twelve canonical transaction hashes, emitted as a comma-separated set
@@ -157,6 +158,18 @@ const ENTRIES: Record<string, CatalogEntry> = {
       ...pagination(),
     },
   },
+  list_candidates: {
+    pathTemplate: 'governance/candidates',
+    category: 'governance',
+    summary: 'Registered candidates by votes, including zero votes. Use snapshot.blockIndex and exact vote strings. Unavailable means no sample.',
+    queryParams: pagination(),
+  },
+  get_candidate_by_address: {
+    pathTemplate: 'governance/candidates',
+    category: 'governance',
+    summary: 'Registration at the sampled block for one N3 address. Only a governance_snapshot can establish absence.',
+    queryParams: { address: { type: 'n3Address', required: true } },
+  },
   list_candidate_voters: {
     pathTemplate: 'governance/voters',
     category: 'governance',
@@ -175,7 +188,7 @@ const ENTRIES: Record<string, CatalogEntry> = {
     // Pairs with list_candidate_voters: this is where the candidate public keys
     // that endpoint requires come from.
     summary:
-      'Consensus validators and governance candidates with their public keys and addresses. Use a public key from here as the `candidate` for list_candidate_voters.',
+      'Validator metadata. For registered candidates and observed votes use list_candidates.',
     queryParams: { limit: { type: 'int' } },
   },
   analytics_daily: {
