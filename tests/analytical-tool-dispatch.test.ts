@@ -717,7 +717,7 @@ describe('callTool analytical dispatch', () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock.mock.calls[0][0]).toBe(
-      `${N3_MAINNET}/tokens/${VALID_N3_TOKEN_HASH}/holders?limit=100`,
+      `${N3_MAINNET}/tokens/${VALID_N3_TOKEN_HASH}/holders?limit=100&view=ranks-v1`,
     );
   });
 

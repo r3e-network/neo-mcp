@@ -25,6 +25,7 @@
  * malformed or adversarial — may escape as an uncaught crash.
  */
 
+import { HOLDER_CURSOR } from './holder-page';
 import { ValidationError } from '../utils/errors';
 import {
   sanitizeString,
@@ -134,6 +135,14 @@ export function buildN3EndpointRequest(desc: EndpointDescriptor, input: unknown)
     }
   }
 
+  if (desc.queryParams?.cursor?.type === 'holderCursor') {
+    if (source.cursor !== undefined && (source.offset !== undefined || source.cursor === null)) {
+      throw new ValidationError('Use a valid holder cursor without offset');
+    }
+    if (Number(source.offset) > OFFSET_CAP || Number(source.limit) === 0) {
+      throw new ValidationError('Use a positive holder limit and offset up to 10000, then continue by cursor');
+    }
+  }
   return {
     path: buildPath(desc, source),
     params: buildQueryParams(desc, source),
@@ -276,6 +285,10 @@ function validateQueryValue(key: string, spec: QueryParamSpec, value: unknown): 
     const parsed = validateInteger(value);
     const capped = clampInteger(key, parsed);
     return Math.max(spec.min ?? 0, Math.min(spec.max ?? capped, capped));
+  }
+  if (spec.type === 'holderCursor') {
+    if (typeof value !== 'string' || !HOLDER_CURSOR.test(value)) throw new ValidationError('Invalid holder cursor');
+    return value;
   }
   if (spec.type === 'txids') {
     const rawValues = Array.isArray(value) ? value : [value];

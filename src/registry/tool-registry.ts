@@ -23,6 +23,7 @@
  */
 
 import { z } from 'zod';
+import { HOLDER_CURSOR } from '../indexer/holder-page';
 import { ValidationError } from '../utils/errors';
 
 export type Chain = 'n3' | 'neox';
@@ -1586,28 +1587,35 @@ const SPECS: PublicToolSpec[] = [
   {
     name: 'explorer_list_token_holders',
     description:
-      'Explorer analytics: list the holders of a token contract, with balances (NEP-17 on '
-      + 'Neo N3, ERC-20 on Neo X).',
+      'Indexed N3 holders by raw balance (NEP-17 units or distinct NEP-11 IDs). '
+      + 'Use meta.next_cursor as cursor without skip for the next live page. Total only on offset pages. '
+      + 'Neo X lists ERC-20 holders.',
     inputSchema: {
       ...chainField(CHAINS),
       contractHash: z.string().describe(
         'Token contract script hash (Neo N3) or 0x token contract address (Neo X)',
       ),
       ...paginationFields,
+      cursor: z.string().regex(HOLDER_CURSOR).optional().describe('N3 only. Copy next_cursor exactly and omit skip.'),
       ...networkField,
     },
     chains: CHAINS,
     routes: {
       n3: {
         internalName: 'n3_asset_holders',
-        mapArgs: (args) => n3Args(pick(args, ['contractHash', 'limit', 'skip', 'network'])),
+        mapArgs: (args) => {
+          if (args.skip !== undefined && args.cursor !== undefined) {
+            throw new ValidationError('Use either cursor or skip for N3 holders');
+          }
+          return n3Args(pick(args, ['contractHash', 'limit', 'skip', 'cursor', 'network']));
+        },
       },
       neox: {
         internalName: 'x_token_holders',
-        mapArgs: (args) => neoxNetwork(
-          rename(dropPagination(pick(args, ['contractHash', 'network'])),
-            'contractHash', 'address'),
-        ),
+        mapArgs: (args) => {
+          if (args.cursor !== undefined) throw new ValidationError('Holder cursor is only supported on N3');
+          return neoxNetwork(rename(pick(args, ['contractHash', 'network']), 'contractHash', 'address'));
+        },
       },
     },
   },

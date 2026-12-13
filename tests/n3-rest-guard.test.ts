@@ -507,9 +507,11 @@ describe('n3index REST endpoint signatures (self-documenting param allowlist)', 
 
     // Path param + pagination on the same endpoint.
     expect(signatureFor('list_token_holders').split(', ').sort()).toEqual([
+      'cursor',
       'hash',
       'limit',
       'offset',
+      'view',
     ]);
 
     // No params at all renders as an empty signature rather than being omitted.

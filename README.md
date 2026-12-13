@@ -12,7 +12,7 @@
 
 The two HTTP servers are unrelated and configured separately. See [Remote MCP 2026 HTTP](#remote-mcp-2026-http) and [docs/remote-mcp-transport.md](./docs/remote-mcp-transport.md).
 
-Current version: `4.3.0-rc.17`. Node.js `>=22` is required. Version 4 speaks only
+Current version: `4.3.0-rc.18`. Node.js `>=22` is required. Version 4 speaks only
 MCP `2026-07-28`; clients using the removed initialization/session protocol are
 rejected rather than downgraded.
 
@@ -429,6 +429,18 @@ address context in the result, while the fixed NeoFS gateway remains global; thi
 the assistant from presenting a mainnet/testnet N3 context as a NeoFS gateway switch.
 Constructed N3 and Neo X proposals are returned with an unsigned-only boundary and are
 simulated before the Explorer exposes them to a wallet.
+
+### Neo N3 holder pages
+
+Use `explorer_list_token_holders` with `contractHash`, `limit` (1–100) and optional
+`skip` (0–10000). For `query_explorer` use endpoint `list_token_holders` with
+`params.hash`, `params.limit` and optional `params.offset`. Both request Fura
+`ranks-v1`. Keep the network and contract fixed and pass `meta.next_cursor`
+unchanged as `cursor` (inside `params` for the generic query). Omit skip and
+offset entirely when continuing. Stop on an empty cursor. Older servers
+support offset reads only. Only offset pages carry an exact count.
+Pages reflect separate reads of the index. GAS may differ from a live node.
+Keep `balance_raw` as a string even when it fits a JavaScript number.
 
 ### Explorer AI roadmap
 

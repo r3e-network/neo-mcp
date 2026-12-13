@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.3.0-rc.18] - 2026-12-13
+
+### Added
+- Continue indexed N3 holder pages by cursor with both Explorer tools. Reject ignored continuations and out-of-range holder jumps.
+
 ## [4.3.0-rc.17] - 2026-12-13
 
 ### Fixed

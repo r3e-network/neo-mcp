@@ -42,6 +42,7 @@ export type N3PathParamType =
 
 /** How the guard validates a query-string value. */
 export type QueryParamType =
+  | 'holderCursor'
   | 'n3Address'
   | 'int' // validateInteger, then clamped to the per-key cap (limit<=100, offset<=10000)
   | 'string' // sanitizeString, 1..N chars, non-empty
@@ -364,8 +365,8 @@ const ENTRIES: Record<string, CatalogEntry> = {
     pathTemplate: 'tokens/{hash}/holders',
     pathParam: HASH_PARAM,
     category: 'token',
-    summary: 'Holders (and balances) of a token contract by script hash.',
-    queryParams: pagination(),
+    summary: 'Ranked holders. Continue with next_cursor as cursor, omitting offset.',
+    queryParams: { ...pagination(), cursor: { type: 'holderCursor' }, view: { type: 'string', values: ['ranks-v1'] } },
   },
 
   // ── By contract {hash} ────────────────────────────────────────────────────

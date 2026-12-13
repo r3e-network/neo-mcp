@@ -35,6 +35,7 @@ import { assertAllowedN3Endpoint, buildN3EndpointRequest } from '../indexer/n3-r
 import { postBlockscoutGraphql } from '../contracts/blockscout-graphql-client';
 import { n3UsdDirectory } from './n3-usd-directory';
 import { ValidationError } from '../utils/errors';
+import { checkHolderPage } from '../indexer/holder-page';
 import { candidatePage } from '../indexer/candidate-page';
 import { observedFees } from '../indexer/fee-snapshot';
 import {
@@ -463,7 +464,9 @@ async function dispatchN3RestEndpoint(
     const network = resolveIndexerNetwork(input);
     const desc = assertAllowedN3Endpoint(endpoint);
     const { path, params: query } = buildN3EndpointRequest(desc, params);
+    if (endpoint === 'list_token_holders') query.view = 'ranks-v1';
     const result = await fetchN3Index(network, path, query);
+    if (endpoint === 'list_token_holders') checkHolderPage(result, network, String(params.hash).trim(), query);
     return createSuccessResponse(result);
   } catch (error) {
     return handleError(error);
@@ -495,6 +498,7 @@ async function handleN3AssetHolders(input: Record<string, unknown>): Promise<unk
     hash: input.contractHash,
     limit: input.limit,
     offset: input.skip,
+    cursor: input.cursor,
   });
 }
 
@@ -579,6 +583,7 @@ async function handleQueryIndexer(input: Record<string, unknown>): Promise<unkno
     const source = (input.params && typeof input.params === 'object' && !Array.isArray(input.params))
       ? (input.params as Record<string, unknown>)
       : flat;
+    if (input.method === 'list_token_holders') return dispatchN3RestEndpoint(input, input.method, source);
     const daily = input.method === 'analytics_daily';
     const { path, params } = buildN3EndpointRequest(desc, daily ? dailyParams(source) : source);
     if (input.method === 'fee_snapshot') {

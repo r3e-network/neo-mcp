@@ -1,0 +1,34 @@
+import { checkHolderPage } from '../src/indexer/holder-page';
+import { assertAllowedN3Endpoint, buildN3EndpointRequest } from '../src/indexer/n3-rest-guard';
+import { resolveRoute } from '../src/registry/tool-registry';
+
+const hash = '0x' + 'a'.repeat(40);
+const cursor = 'c_'.repeat(384);
+const params = { hash, cursor, limit: 1 };
+const meta = { network: 'mainnet', contract_hash: hash, view: 'ranks-v1', limit: 1, count: 1, cursor, next_cursor: 'more' };
+const data = [{ address: 'NA', balance_raw: '2345678901234567890123' }];
+
+test('both holder tools carry an opaque N3 cursor independently of offset pagination', () => {
+  const desc = assertAllowedN3Endpoint('list_token_holders');
+  expect(buildN3EndpointRequest(desc, params).params).toEqual({ cursor, limit: 1 });
+  for (const change of [{ offset: 0 }, { cursor: '' }, { cursor: ' ' }, { cursor: cursor + 'z' }, { view: 'other' }]) {
+    expect(() => buildN3EndpointRequest(desc, { ...params, ...change })).toThrow();
+  }
+  expect(() => buildN3EndpointRequest(desc, { hash, offset: 10001 })).toThrow();
+  const request = { chain: 'n3', contractHash: hash, cursor };
+  const route = (changes: object) => resolveRoute('explorer_list_token_holders', { ...request, ...changes });
+  expect(route({}).args).toMatchObject({ cursor });
+  expect(() => route({ skip: 0 })).toThrow();
+  expect(() => route({ chain: 'neox' })).toThrow();
+});
+
+test('a continuation must match the requested page and cannot repeat the boundary', () => {
+  const read = (changes: object) => checkHolderPage({ meta: { ...meta, ...changes }, data }, 'mainnet', hash, params);
+  expect(() => read({})).not.toThrow();
+  for (const change of [{ view: undefined }, { offset: 0 }, { total: 1 }, { cursor: 'old' }, { count: 0 },
+    { network: 'testnet' }, { contract_hash: 'x' }, { next_cursor: cursor }, { next_cursor: ' ' }]) {
+    expect(() => read(change)).toThrow();
+  }
+  expect(() => checkHolderPage({ data }, 'mainnet', hash, params)).toThrow();
+  expect(() => checkHolderPage({ data }, 'mainnet', hash, { offset: 0 })).not.toThrow();
+});
