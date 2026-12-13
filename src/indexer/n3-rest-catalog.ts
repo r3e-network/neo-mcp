@@ -42,6 +42,7 @@ export type N3PathParamType =
 
 /** How the guard validates a query-string value. */
 export type QueryParamType =
+  | 'tokenIdRaw'
   | 'rankCursor'
   | 'n3Address'
   | 'int' // validateInteger, then clamped to the per-key cap (limit<=100, offset<=10000)
@@ -350,6 +351,13 @@ const ENTRIES: Record<string, CatalogEntry> = {
   },
 
   // ── By token {hash} ───────────────────────────────────────────────────────
+  get_nft_item: {
+    pathTemplate: 'tokens/{hash}/items',
+    pathParam: HASH_PARAM,
+    category: 'token',
+    summary: 'Exact NEP-11 indexed item. Use the original case-sensitive token_id_raw, including base64 padding. No ownership inference.',
+    queryParams: { token_id_raw: { type: 'tokenIdRaw', required: true } },
+  },
   get_token: {
     pathTemplate: 'tokens/{hash}',
     pathParam: HASH_PARAM,

@@ -12,7 +12,7 @@
 
 The two HTTP servers are unrelated and configured separately. See [Remote MCP 2026 HTTP](#remote-mcp-2026-http) and [docs/remote-mcp-transport.md](./docs/remote-mcp-transport.md).
 
-Current version: `4.3.0-rc.23`. Node.js `>=22` is required. Version 4 speaks only
+Current version: `4.3.0-rc.24`. Node.js `>=22` is required. Version 4 speaks only
 MCP `2026-07-28`; clients using the removed initialization/session protocol are
 rejected rather than downgraded.
 
@@ -466,6 +466,16 @@ computed. Stop when the next cursor is empty.
 Deploy Fura's `assets-v1` read support before enabling these tools. Older
 responses do not confirm the requested window. Use `get_balance` for node
 balances and `get_nep11_balances` for NFT holdings.
+
+### Neo N3 item snapshots
+
+Call `query_explorer` with chain `n3`, endpoint `get_nft_item` and
+`params` containing `hash` and `token_id_raw`. Copy the exact case-sensitive
+identifier from the index, including any base64 padding. A text ID and its
+base64 encoding can refer to different entries. Check `index_fresh` and
+`as_of_block` before using `indexed_holders` or the integer string `supply_raw`.
+When `active_item_indexed` is false, both amounts are unknown. This read
+requires a Fura server that confirms the network, contract and identifier.
 
 ### Neo N3 holder pages
 

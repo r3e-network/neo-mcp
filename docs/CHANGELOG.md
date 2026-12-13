@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.3.0-rc.24] - 2026-12-13
+
+- Add scoped NEP-11 item snapshots to the N3 explorer catalog.
+- Preserve exact raw identifiers and distinguish missing rows from zero balances.
+
 ## [4.3.0-rc.23] - 2026-12-13
 
 - Allow explicit NEP-17 and NEP-11 selection on N3 token details and holder pages.

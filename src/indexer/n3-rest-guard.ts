@@ -286,6 +286,13 @@ function validateQueryValue(key: string, spec: QueryParamSpec, value: unknown): 
     const capped = clampInteger(key, parsed);
     return Math.max(spec.min ?? 0, Math.min(spec.max ?? capped, capped));
   }
+  if (spec.type === 'tokenIdRaw') {
+    // Never normalize case, strip base64 characters or coerce decimal IDs.
+    if (typeof value !== 'string' || !value || value.trim() !== value ||
+        /[\x00-\x1f\x7f]/.test(value) || Buffer.byteLength(value) > 512 ||
+        Buffer.from(value).toString() !== value) throw new ValidationError('Invalid raw NEP-11 token ID');
+    return value;
+  }
   if (spec.type === 'rankCursor') {
     if (typeof value !== 'string' || !RANK_CURSOR.test(value)) throw new ValidationError('Invalid rank cursor');
     return value;

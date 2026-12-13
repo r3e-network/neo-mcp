@@ -39,6 +39,7 @@ import { checkAccountEvents, eventBoundary } from '../indexer/account-events';
 import { accountHistory, historyBoundary } from '../indexer/account-history';
 import { accountSnapshot } from '../indexer/account-snapshot';
 import { tryGetAddressFromScriptHash } from '../metadata/known-accounts';
+import { nftItemSnapshot } from '../indexer/nft-item';
 import { checkRankedPage } from '../indexer/ranked-page';
 import { candidatePage } from '../indexer/candidate-page';
 import { observedFees } from '../indexer/fee-snapshot';
@@ -623,6 +624,10 @@ async function handleQueryIndexer(input: Record<string, unknown>): Promise<unkno
     }
     const daily = input.method === 'analytics_daily';
     const { path, params } = buildN3EndpointRequest(desc, daily ? dailyParams(source) : source);
+    if (input.method === 'get_nft_item') {
+      const result = await fetchN3Index(network, path, { ...params, limit: 1 });
+      return createSuccessResponse(nftItemSnapshot(result, network, String(source.hash), String(params.token_id_raw)));
+    }
     if (input.method === 'fee_snapshot') {
       const sample = await fetchN3Index(network, path, { view: 'fees' });
       return createSuccessResponse(observedFees(sample, network));
