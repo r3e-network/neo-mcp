@@ -354,7 +354,8 @@ const ENTRIES: Record<string, CatalogEntry> = {
     pathTemplate: 'tokens/{hash}',
     pathParam: HASH_PARAM,
     category: 'token',
-    summary: 'Token metadata (symbol, decimals, supply, holder count) by script hash.',
+    summary: 'Token metadata and transfer statistics by script hash. Specify standard for dual-standard contracts.',
+    queryParams: { standard: { type: 'string', values: ['nep17', 'nep11'] } },
   },
   list_nep17_transfers_by_contract: {
     pathTemplate: 'tokens/{hash}/transfers',
@@ -367,8 +368,11 @@ const ENTRIES: Record<string, CatalogEntry> = {
     pathTemplate: 'tokens/{hash}/holders',
     pathParam: HASH_PARAM,
     category: 'token',
-    summary: 'Ranked holders. Continue with next_cursor as cursor, omitting offset.',
-    queryParams: { ...pagination(), cursor: { type: 'rankCursor' }, view: { type: 'string', values: ['ranks-v1'] } },
+    summary: 'Ranked holders by NEP-17 raw balance or NEP-11 ID count. Keep standard when using next_cursor without offset.',
+    queryParams: {
+      ...pagination(), cursor: { type: 'rankCursor' }, view: { type: 'string', values: ['ranks-v1'] },
+      standard: { type: 'string', values: ['nep17', 'nep11'] },
+    },
   },
 
   // ── By contract {hash} ────────────────────────────────────────────────────

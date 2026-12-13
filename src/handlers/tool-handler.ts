@@ -528,6 +528,7 @@ async function handleN3ListTransfersByAddress(input: Record<string, unknown>): P
 async function handleN3AssetHolders(input: Record<string, unknown>): Promise<unknown> {
   return dispatchN3RestEndpoint(input, 'list_token_holders', {
     hash: input.contractHash,
+    standard: input.standard,
     limit: input.limit,
     offset: input.skip,
     cursor: input.cursor,
@@ -627,6 +628,14 @@ async function handleQueryIndexer(input: Record<string, unknown>): Promise<unkno
       return createSuccessResponse(observedFees(sample, network));
     }
     const result = await fetchN3Index(network, path, params);
+    if (input.method === 'get_token' && params.standard != null) {
+      const { data, evidence } = (result ?? {}) as { data?: Record<string, unknown>; evidence?: Record<string, unknown> };
+      const hash = '0x' + String(source.hash).trim().toLowerCase().replace(/^0x/, '');
+      if (data?.standard !== String(params.standard).toUpperCase() || data.contract_hash !== hash ||
+          data.network !== network || (evidence?.network != null && evidence.network !== network)) {
+        throw new ValidationError('Unconfirmed token standard, network or contract');
+      }
+    }
     if (desc.pathTemplate === 'governance/candidates') {
       return createSuccessResponse(candidatePage(result, network, params));
     }

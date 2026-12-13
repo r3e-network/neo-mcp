@@ -12,7 +12,7 @@
 
 The two HTTP servers are unrelated and configured separately. See [Remote MCP 2026 HTTP](#remote-mcp-2026-http) and [docs/remote-mcp-transport.md](./docs/remote-mcp-transport.md).
 
-Current version: `4.3.0-rc.22`. Node.js `>=22` is required. Version 4 speaks only
+Current version: `4.3.0-rc.23`. Node.js `>=22` is required. Version 4 speaks only
 MCP `2026-07-28`; clients using the removed initialization/session protocol are
 rejected rather than downgraded.
 
@@ -468,6 +468,11 @@ responses do not confirm the requested window. Use `get_balance` for node
 balances and `get_nep11_balances` for NFT holdings.
 
 ### Neo N3 holder pages
+
+For a contract implementing both standards, set `standard` to `nep17` for raw balances
+or `nep11` for distinct ID counts. Use the same selector on every page and in
+`query_explorer` → `get_token` via `params.standard`. Scoped reads require a Fura
+version that confirms the selected standard. Omit it for the legacy default.
 
 Use `explorer_list_token_holders` with `contractHash`, `limit` (1–100) and optional
 `skip` (0–10000). For `query_explorer` use endpoint `list_token_holders` with

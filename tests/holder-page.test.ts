@@ -53,3 +53,20 @@ test('N3 asset pages require the requested account, explicit page marker and exa
   expect(() => buildN3EndpointRequest(desc, { address, view: 'ranks-v1' })).toThrow();
   expect(() => checkRankedPage({ meta: page, data }, 'mainnet', address, query)).toThrow();
 });
+
+test('N3 token reads bind the requested standard, including continuations', () => {
+  for (const endpoint of ['get_token', 'list_token_holders']) {
+    const desc = assertAllowedN3Endpoint(endpoint);
+    expect(buildN3EndpointRequest(desc, { hash, standard: 'nep17' }).params).toEqual({ standard: 'nep17' });
+    expect(() => buildN3EndpointRequest(desc, { hash, standard: 'other' })).toThrow();
+  }
+  const route = (chain: string) => resolveRoute('explorer_list_token_holders', { chain, contractHash: hash, standard: 'nep11' });
+  expect(route('n3').args).toMatchObject({ standard: 'nep11' });
+  expect(() => route('neox')).toThrow();
+  const read = (standard?: string) => checkRankedPage({ meta: { ...meta, standard }, data }, 'mainnet', hash,
+    { ...params, standard: 'nep17' });
+  expect(() => read('NEP17')).not.toThrow();
+  expect(() => read('NEP11')).toThrow();
+  expect(() => read()).toThrow();
+  expect(() => checkRankedPage({ data }, 'mainnet', hash, { standard: 'nep11' })).toThrow();
+});

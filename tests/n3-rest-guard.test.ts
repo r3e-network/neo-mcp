@@ -511,6 +511,7 @@ describe('n3index REST endpoint signatures (self-documenting param allowlist)', 
       'hash',
       'limit',
       'offset',
+      'standard',
       'view',
     ]);
 

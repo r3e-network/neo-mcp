@@ -1623,6 +1623,7 @@ const SPECS: PublicToolSpec[] = [
       contractHash: z.string().describe(
         'Token contract script hash (Neo N3) or 0x token contract address (Neo X)',
       ),
+      standard: z.enum(['nep17', 'nep11']).optional().describe('N3 only. Keep the same standard across pages.'),
       ...cursorPageFields,
       ...networkField,
     },
@@ -1630,11 +1631,12 @@ const SPECS: PublicToolSpec[] = [
     routes: {
       n3: {
         internalName: 'n3_asset_holders',
-        mapArgs: cursorPageArgs('contractHash'),
+        mapArgs: (args) => ({ ...cursorPageArgs('contractHash')(args), ...pick(args, ['standard']) }),
       },
       neox: {
         internalName: 'x_token_holders',
         mapArgs: (args) => {
+          if (args.standard !== undefined) throw new ValidationError('Holder standard is only supported on N3');
           if (args.cursor !== undefined) throw new ValidationError('Holder cursor is only supported on N3');
           return neoxNetwork(rename(pick(args, ['contractHash', 'network']), 'contractHash', 'address'));
         },

@@ -8,6 +8,10 @@ export const RANK_CURSOR = /^[A-Za-z0-9_-]{1,768}$/;
 export function checkRankedPage(result: unknown, network: string, scope: string, query: Fields): void {
   const { data, meta, evidence } = (result ?? {}) as { data?: Fields[]; meta?: Fields; evidence?: Fields };
   const assets = query.view === 'assets-v1';
+  if (!assets && query.standard != null &&
+      (meta?.view !== 'ranks-v1' || meta.standard !== String(query.standard).toUpperCase())) {
+    throw new ValidationError('Unconfirmed holder standard');
+  }
   if (!assets && !query.cursor && meta?.view == null) return;
   const limit = Number(query.limit ?? 20);
   const offset = Number(query.offset ?? 0);

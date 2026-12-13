@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.3.0-rc.23] - 2026-12-13
+
+- Allow explicit NEP-17 and NEP-11 selection on N3 token details and holder pages.
+- Verify the returned standard before passing scoped statistics or a continuation to clients.
+
 ## [4.3.0-rc.22] - 2026-12-13
 
 ### Added
