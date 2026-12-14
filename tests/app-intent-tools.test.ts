@@ -625,6 +625,8 @@ describe('published manifest identity', () => {
 
   test.each<[Record<string, unknown>, string]>([
     [{}, 'manifest_app_id_missing'],
+    [{ success: false, errors: [{ code: 10429 }] }, 'manifest_unavailable'],
+    [{ result: null, errors: [{ code: 10000 }] }, 'manifest_unavailable'],
     [{ id: appId, app_id: 'other' }, 'manifest_app_id_mismatch'],
     [{ id: appId, appId: 'other' }, 'manifest_app_id_mismatch'],
     [{ app_id: appId, appId: 'other' }, 'manifest_app_id_mismatch'],
@@ -785,6 +787,61 @@ test('failed reads and drafts return only the public catalog identity for previe
   }
 });
 
+test('does not reuse a future catalog or manifest after a wall clock correction', async () => {
+  const clock = jest.spyOn(Date, 'now').mockReturnValue(90_000);
+  let checks = 0;
+  mockSkillGames(['probe'], async slug => ++checks === 1 ? skillManifest(slug) : new Response(null, { status: 404 }));
+  const read = () => dispatchAppIntentTool('get_app_capabilities', { appId: 'minigame-probe' });
+  try {
+    await read();
+    clock.mockReturnValue(30_000);
+    await expect(read()).rejects.toThrow('manifest_404');
+    const calls = (global.fetch as jest.Mock).mock.calls;
+    expect(calls.filter(([url]) => url.endsWith('/minigames.json'))).toHaveLength(2);
+    expect(checks).toBe(2);
+  } finally { clock.mockRestore(); }
+});
+
+test('detaches pending work across a clock correction and ignores its late completion', async () => {
+  const clock = jest.spyOn(Date, 'now').mockReturnValue(90_000);
+  let resume!: (response: Response) => void;
+  let started!: () => void;
+  const entered = new Promise<void>(resolve => { started = resolve; });
+  const pending = new Promise<Response>(resolve => { resume = resolve; });
+  let checks = 0;
+  mockSkillGames(['probe'], async slug => {
+    if (++checks > 1) return skillManifest(slug, 'fresh');
+    started();
+    return pending;
+  });
+  const read = () => dispatchAppIntentTool('get_app_capabilities', { appId: 'minigame-probe' });
+  try {
+    const a = read();
+    await entered;
+    clock.mockReturnValue(10_000);
+    const b = read();
+    resume(skillManifest('probe', 'previous'));
+    await a;
+    await expect(b).resolves.toMatchObject({ capabilities: [expect.objectContaining({ name: 'fresh' })] });
+    await expect(read()).resolves.toMatchObject({ capabilities: [expect.objectContaining({ name: 'fresh' })] });
+    expect(checks).toBe(2);
+  } finally { clock.mockRestore(); }
+});
+
+test('a rollback during a manifest read prevents publishing this read to future callers', async () => {
+  const clock = jest.spyOn(Date, 'now').mockReturnValue(90_000);
+  let checks = 0;
+  mockSkillGames(['probe'], async slug => {
+    checks++;
+    clock.mockReturnValue(10_000);
+    return skillManifest(slug);
+  });
+  try {
+    for (let i = 0; i < 3; i++) await dispatchAppIntentTool('get_app_capabilities', { appId: 'minigame-probe' });
+    expect(checks).toBe(2);
+  } finally { clock.mockRestore(); }
+});
+
 test('releases expired manifest generations without extending valid entries on a read', async () => {
   const clock = jest.spyOn(Date, 'now').mockReturnValue(1_000);
   const inspect = (slug: string) => dispatchAppIntentTool('get_app_capabilities', { appId: 'minigame-' + slug });
@@ -824,4 +881,99 @@ test('releases expired manifest generations without extending valid entries on a
     expect(reads).toEqual(['first', 'second', 'third', 'second']);
     expect(completed.size).toBe(2);
   } finally { clock.mockRestore(); }
+});
+
+test('overlapping global searches share pending scans without retaining a failed provider result', async () => {
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  let recovered = false, failedReads = 0;
+  mockSkillGames(['offline', 'alpha', 'beta', 'gamma', 'delta', 'epsilon'], async slug => {
+    if (slug === 'offline' && !recovered) {
+      failedReads++;
+      return Response.json({ success: false, errors: [{ code: 10429 }] });
+    }
+    if (slug !== 'offline') await held;
+    return skillManifest(slug);
+  });
+  const first = dispatchAppIntentTool('list_skills', { query: 'alpha' });
+  await new Promise<void>(resolve => setImmediate(resolve));
+  const second = dispatchAppIntentTool('list_skills', { query: 'beta' });
+  const third = dispatchAppIntentTool('list_skills', {});
+  await new Promise<void>(resolve => setImmediate(resolve));
+  release();
+  const [a, b, c] = await Promise.all([first, second, third]);
+  expect(failedReads).toBe(1);
+  expect(a).toMatchObject({ count: 1, partial: true, skills: [{ appId: 'minigame-alpha' }] });
+  expect(b).toMatchObject({ count: 1, partial: true, skills: [{ appId: 'minigame-beta' }] });
+  expect(c).toMatchObject({ count: 5, partial: true, failedAppCount: 1 });
+  const rows = (response: Record<string, unknown>) => response.skills as { skill: { capability_ids: string[] } }[];
+  rows(a)[0].skill.capability_ids.length = 0;
+  expect(rows(c)[0].skill.capability_ids).toEqual(['view']);
+  recovered = true;
+  await expect(dispatchAppIntentTool('list_skills', {})).resolves.toMatchObject({
+    count: 6, partial: false, failedAppCount: 0,
+  });
+});
+
+test('a foreground capability lookup can recover a failed manifest during a blocked global scan', async () => {
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  let reads = 0;
+  mockSkillGames(['retry', 'a', 'b', 'c', 'd'], async slug => {
+    if (slug === 'retry') return ++reads === 1 ? new Response(null, { status: 404 }) : skillManifest(slug);
+    await held;
+    return skillManifest(slug);
+  });
+  const started = dispatchAppIntentTool('list_skills', {});
+  await new Promise<void>(resolve => setImmediate(resolve));
+  try {
+    await expect(dispatchAppIntentTool('get_app_capabilities', { appId: 'minigame-retry' }))
+      .resolves.toMatchObject({ appId: 'minigame-retry', skills: [{ id: 'guide' }] });
+  } finally { release(); }
+  expect((await started).failedAppCount).toBe(1);
+  expect((await dispatchAppIntentTool('list_skills', {})).failedAppCount).toBe(0);
+  expect(reads).toBe(2);
+});
+
+test('a revalidated catalog cannot join an older scan across a manifest expiry', async () => {
+  const clock = jest.spyOn(Date, 'now').mockReturnValue(1_000);
+  let release!: () => void, started!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  const entered = new Promise<void>(resolve => { started = resolve; });
+  let reads = 0, revalidations = 0;
+  const apps = ['fast', 'slow'].map(slug => ({
+    app_id: 'minigame-' + slug, slug, version: '1.0.0',
+    manifest_url: `https://cdn.neoos.network/minigames/${slug}/1.0.0/0123456789abcdef/neo-manifest.json`,
+  }));
+  (global.fetch as jest.Mock).mockImplementation(async (url: string, options: RequestInit) => {
+    if (url.includes('/catalog/')) {
+      const headers = { etag: '"revision"' };
+      if (new Headers(options.headers).has('if-none-match')) {
+        revalidations++;
+        return new Response(null, { status: 304, headers });
+      }
+      return Response.json({ apps: url.endsWith('miniapps.json') ? [] : apps }, { headers });
+    }
+    if (url.includes('/fast/')) return skillManifest('fast', ++reads === 1 ? 'earlier' : 'later');
+    started();
+    await held;
+    return skillManifest('slow');
+  });
+  try {
+    await dispatchAppIntentTool('list_skills', { appId: 'minigame-fast' });
+    clock.mockReturnValue(60_900);
+    const earlier = dispatchAppIntentTool('list_skills', { query: 'earlier' });
+    await entered;
+    clock.mockReturnValue(61_000);
+    const later = dispatchAppIntentTool('list_skills', { query: 'later' });
+    await new Promise<void>(resolve => setImmediate(resolve));
+    release();
+    await expect(earlier).resolves.toMatchObject({ count: 1 });
+    await expect(later).resolves.toMatchObject({ count: 1 });
+    expect(revalidations).toBe(2);
+    expect(reads).toBe(2);
+  } finally {
+    release();
+    clock.mockRestore();
+  }
 });

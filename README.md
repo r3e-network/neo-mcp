@@ -12,7 +12,7 @@
 
 The two HTTP servers are unrelated and configured separately. See [Remote MCP 2026 HTTP](#remote-mcp-2026-http) and [docs/remote-mcp-transport.md](./docs/remote-mcp-transport.md).
 
-Current version: `4.3.0-rc.26`. Node.js `>=22` is required. Version 4 speaks only
+Current version: `4.3.0-rc.27`. Node.js `>=22` is required. Version 4 speaks only
 MCP `2026-07-28`; clients using the removed initialization/session protocol are
 rejected rather than downgraded.
 
@@ -74,6 +74,8 @@ Use `list_apps` with `{"kind":"minigames","network":"neo-n3-testnet","limit":8}`
 `get_app_capabilities` returns `supportedNetworks` and the complete declaration. Pass `network` to include `networkScope.appSupported` and `networkScope.capabilityIds`. The IDs match the app networks, action chain and any explicit action networks. An empty list means no declared action matches that network. These fields describe published metadata only. Runtime availability and permissions require separate checks.
 
 `count` covers all matches. Pass `nextOffset` as `offset` with the same filters until it is null. Page size is 1–50 and defaults to 20 when only the offset is supplied. Omitting both controls keeps the complete list. Restart paging when a catalog digest changes. Repeated pages with the same filters reuse ordered matches within one catalog revision. Each response has its own rows and network lists. Catalog support declarations do not guarantee live runtime availability.
+
+Use `list_skills` with a `query` to search verified skill descriptions, names, IDs and keywords. Overlapping searches of the same catalog revision share up to four concurrent manifest reads and apply their own filters. Check `partial` and `failedAppCount` before treating an empty result as complete. Supply `appId` to check one release without waiting for the full scan. Failed manifest reads can be retried as soon as they finish.
 
 For games, `get_app_capabilities` also returns `gameRuntime` when the verified release declares a recognized orientation or cloud sync setting. `orientation` may be `portrait`, `landscape` or `adaptive`. A boolean `cloudSync` records the publisher's setting. An absent field means unknown. Always check the actual save result before telling a player that progress is recoverable. These hints use the same manifest read and stay out of transaction drafts.
 

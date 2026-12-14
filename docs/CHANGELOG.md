@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.3.0-rc.27] - 2026-12-14
+
+- Share in-flight skill discovery across overlapping searches of the same catalog revision. Each caller receives independently filtered results in catalog order.
+- Reuse validated release bindings during repeat lookups and keep single-app queries independent of the batch queue.
+- Reject provider error envelopes before interpreting release identity fields. Retire cached and pending reads after a backward clock change.
+
 ## [4.3.0-rc.26] - 2026-12-14
 
 - Share overlapping public balance, transaction and transfer reads within their network and RPC scope.

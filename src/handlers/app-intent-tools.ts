@@ -59,10 +59,22 @@ function createManifestCache() {
     nextExpiry: Infinity,
     completed: new Map<string, { manifest: AppRecord; expiresAt: number }>(),
     pending: new Map<string, Promise<AppRecord>>(),
+    skillScans: new WeakMap<CatalogPair, { request: Promise<SkillScan>; until: number }>(),
   };
 }
 type ManifestCache = ReturnType<typeof createManifestCache>;
 let manifestCache = createManifestCache();
+let lastCacheTime = -Infinity;
+
+// The expiration queue below assumes completion order follows time. If
+// the wall clock moves backwards, retire both generations together, even
+// for pending work. An old completion must not renew a newer declaration.
+function cacheTime(): number {
+  const now = Date.now();
+  if (now < lastCacheTime) clearAppIntentCatalogCache();
+  lastCacheTime = now;
+  return now;
+}
 
 // Entries all have the same TTL from completion. Hits never reorder them,
 // so only an expired prefix needs visiting. Do not touch pending requests.
@@ -157,8 +169,9 @@ function validateCatalogRow(raw: unknown, kind: CatalogKind): AppRecord {
 }
 
 async function loadCatalog(kind: CatalogKind): Promise<CatalogDocument> {
+  const now = cacheTime();
   const existing = cachedCatalogs.get(kind);
-  if (existing && existing.expiresAt > Date.now()) return existing.document;
+  if (existing && existing.expiresAt > now) return existing.document;
   const pending = pendingCatalogs.get(kind);
   if (pending) return pending;
   // A reset during a fetch must not let the old result replace a newer revision.
@@ -166,8 +179,9 @@ async function loadCatalog(kind: CatalogKind): Promise<CatalogDocument> {
   pendingCatalogs.set(kind, request);
   try {
     const document = await request;
+    const completedAt = cacheTime();
     if (pendingCatalogs.get(kind) === request) {
-      cachedCatalogs.set(kind, { document, expiresAt: Date.now() + 60_000 });
+      cachedCatalogs.set(kind, { document, expiresAt: completedAt + 60_000 });
     }
     return document;
   } finally {
@@ -332,9 +346,14 @@ function normalizeSkills(raw: unknown, capabilities: AppRecord[]): AppRecord[] {
   });
 }
 
-async function manifestFor(app: AppRecord, cache: ManifestCache): Promise<AppRecord | null> {
-  const now = Date.now();
-  pruneManifests(cache, now);
+// Binding validation depends only on the private catalog row. A refreshed
+// document gets fresh keys, even if app IDs and versions are unchanged.
+type ManifestBinding = { appId: string; version: string; releaseSha256: string; url: string; cacheKey: string };
+const bindings = new WeakMap<AppRecord, ManifestBinding>();
+
+function bindingFor(app: AppRecord): ManifestBinding | null {
+  const existing = bindings.get(app);
+  if (existing) return existing;
   const url = str(app.__manifestUrl, 2048);
   if (!url) return null;
   const appId = appIdOf(app);
@@ -346,6 +365,17 @@ async function manifestFor(app: AppRecord, cache: ManifestCache): Promise<AppRec
     throw new AppReleaseError('manifest_release_binding_mismatch');
   }
   const cacheKey = `${appId}|${version}|${releaseSha256}|${url}`;
+  const binding = { appId, version, releaseSha256, url, cacheKey };
+  bindings.set(app, binding);
+  return binding;
+}
+
+async function manifestFor(app: AppRecord, cache: ManifestCache): Promise<AppRecord | null> {
+  const now = cacheTime();
+  pruneManifests(cache, now);
+  const binding = bindingFor(app);
+  if (!binding) return null;
+  const { appId, version, releaseSha256, url, cacheKey } = binding;
   const previous = cache.completed.get(cacheKey);
   if (previous && previous.expiresAt > now) return previous.manifest;
   if (previous) cache.completed.delete(cacheKey);
@@ -360,7 +390,8 @@ async function manifestFor(app: AppRecord, cache: ManifestCache): Promise<AppRec
     const manifest = await request;
     // A previous revision can still finish while the new one is loading.
     // Enforce the limit at completion, including a burst of parallel reads.
-    const completedAt = Date.now();
+    const completedAt = cacheTime();
+    if (cache !== manifestCache) return manifest;
     pruneManifests(cache, completedAt);
     if (cache.completed.size >= MAX_COMPLETED_MANIFESTS) {
       const oldest = cache.completed.keys().next();
@@ -396,6 +427,10 @@ async function fetchManifest(url: string, appId: string, version: string, releas
     throw new AppReleaseError(response.ok ? 'manifest_unavailable' : `manifest_${response.status}`);
   }
   const manifest = obj(await readBoundedJson<unknown>(response, MAX_MANIFEST_BYTES, 'App manifest'));
+  // A provider error envelope is not an anonymous release document.
+  if (manifest.success === false || ('result' in manifest && Array.isArray(manifest.errors))) {
+    throw new AppReleaseError('manifest_unavailable');
+  }
   // A matching alias must not mask a contradictory declaration. Compare the
   // original JSON values before caching, without stringifying or truncating.
   const ids = ['id', 'app_id', 'appId'].filter(key => Object.prototype.hasOwnProperty.call(manifest, key));
@@ -403,9 +438,6 @@ async function fetchManifest(url: string, appId: string, version: string, releas
     throw new AppReleaseError('manifest_app_id_missing');
   }
   if (ids.some(key => manifest[key] !== appId)) throw new AppReleaseError('manifest_app_id_mismatch');
-  if (manifest.success === false || ('result' in manifest && Array.isArray(manifest.errors))) {
-    throw new AppReleaseError('manifest_unavailable');
-  }
   const manifestVersion = manifest.version;
   if (manifestVersion == null || manifestVersion === '') throw new AppReleaseError('manifest_version_missing');
   if (typeof manifestVersion !== 'string' || (version && manifestVersion !== version)) {
@@ -445,7 +477,8 @@ async function capabilitiesOf(app: AppRecord, cache: ManifestCache): Promise<{ c
   // for skill checks, release comparison and the caller's copy.
   const catalogResult = normalizeCapabilities(catalogRaw, app);
   const catalogSkills = normalizeSkills(app.skills, catalogResult.capabilities);
-  const manifestResult = normalizeCapabilities(manifestRaw, app);
+  const manifestResult = catalogRaw === undefined && manifestRaw === undefined
+    ? catalogResult : normalizeCapabilities(manifestRaw, app);
   const manifestSkills = normalizeSkills(manifest?.skills, manifestResult.capabilities);
   if (manifest && catalogRaw !== undefined && manifestRaw !== undefined) {
     if (canonicalIntentJson(catalogResult.capabilities) !== canonicalIntentJson(manifestResult.capabilities)) {
@@ -600,19 +633,61 @@ function skillFailureCode(error: unknown): string {
     ? code : 'manifest_unavailable';
 }
 
-async function skillRows(app: AppRecord, catalogs: CatalogDocument[], query: string, cache: ManifestCache) {
-  const result = await capabilitiesOf(app, cache);
+type SkillDeclaration = { skills: AppRecord[]; source: string };
+type SkillScan = (SkillDeclaration | string)[];
+
+// A batch may have several callers with different filters. Retain only
+// the normalized skills and never expose a shared nested array to callers.
+function skillRows(app: AppRecord, catalogs: CatalogDocument[], query: string, result: SkillDeclaration) {
   const rows: AppRecord[] = [];
   for (const skill of result.skills) {
     if (query && ![skill.id, skill.name, skill.description, ...list(skill.keywords)]
       .map(value => str(value)).join(' ').toLowerCase().includes(query)) continue;
     rows.push({
       appId: appIdOf(app), kind: appKindOf(app), appName: str(app.name) || appIdOf(app),
-      version: str(app.version) || null, skill, capabilitySource: result.source,
+      version: str(app.version) || null, skill: structuredClone(skill), capabilitySource: result.source,
       provenance: catalogMetaFor(app, catalogs),
     });
   }
   return rows;
+}
+
+async function scanSkills(apps: AppRecord[], cache: ManifestCache): Promise<SkillScan> {
+  const results: SkillScan = new Array(apps.length);
+  let next = 0;
+  async function worker() {
+    while (next < apps.length) {
+      const index = next++;
+      try {
+        const { skills, source } = await capabilitiesOf(apps[index], cache);
+        results[index] = { skills, source };
+      } catch (error) {
+        results[index] = skillFailureCode(error);
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(SKILL_CONCURRENCY, apps.length) }, worker));
+
+  return results;
+}
+
+// Join only in-flight work for this exact pair and generation. An arriving
+// search after the earliest manifest expiry must start a fresh scan, even
+// if the catalogs were revalidated by 304. Single-app reads never queue
+// behind the batch. No completed failures or query strings are retained.
+async function sharedSkillScan(pair: CatalogPair, cache: ManifestCache): Promise<SkillScan> {
+  const now = cacheTime();
+  pruneManifests(cache, now);
+  const prior = cache.skillScans.get(pair);
+  if (prior && now < prior.until) return prior.request;
+  const until = Math.min(cache.nextExpiry, now + MANIFEST_TTL_MS);
+  const request = scanSkills(pair.apps, cache);
+  cache.skillScans.set(pair, { request, until });
+  try {
+    return await request;
+  } finally {
+    if (cache.skillScans.get(pair)?.request === request) cache.skillScans.delete(pair);
+  }
 }
 
 async function listSkills(input: AppRecord, cache: ManifestCache) {
@@ -625,33 +700,21 @@ async function listSkills(input: AppRecord, cache: ManifestCache) {
     const id = typeof input.appId === 'string' ? input.appId.trim() : '';
     if (!APP_ID.test(id)) fail('app_id_invalid');
     const { app, catalogs } = await findApp(id);
-    const skills = await skillRows(app, catalogs, query, cache);
+    const skills = skillRows(app, catalogs, query, await capabilitiesOf(app, cache));
     return { ...base, count: skills.length, skills };
   }
 
-  // Catalog validation is still all-or-nothing. Only an individual app's
-  // failure can be reported as incomplete discovery. No inferred skill rows.
-  const { apps, catalogs } = await loadApps();
-  const results = new Array<AppRecord[] | string>(apps.length);
-  let next = 0;
-  async function worker() {
-    while (next < apps.length) {
-      const index = next++;
-      try {
-        results[index] = await skillRows(apps[index], catalogs, query, cache);
-      } catch (error) {
-        results[index] = skillFailureCode(error);
-      }
-    }
-  }
-  await Promise.all(Array.from({ length: Math.min(SKILL_CONCURRENCY, apps.length) }, worker));
-
+  // Catalog validation stays all-or-nothing. Report only per-app failures
+  // as incomplete discovery, preserving publication order for every query.
+  const pair = await loadApps();
+  const { apps, catalogs } = pair;
+  const results = await sharedSkillScan(pair, cache);
   const skills: AppRecord[] = [];
   const failures: AppRecord[] = [];
   let failedAppCount = 0;
   for (const [index, result] of results.entries()) {
     if (typeof result !== 'string') {
-      skills.push(...result);
+      if (result.skills.length) skills.push(...skillRows(apps[index], catalogs, query, result));
       continue;
     }
     failedAppCount++;
@@ -673,6 +736,7 @@ export async function dispatchAppIntentTool(name: string, input: AppRecord): Pro
   if (!APP_INTENT_TOOLS.has(name)) fail('unknown_app_intent_tool');
   if (name === 'list_apps') return listApps(input);
 
+  cacheTime();
   const cache = manifestCache;
   if (name === 'list_skills') return listSkills(input, cache);
 
@@ -719,4 +783,9 @@ export async function dispatchAppIntentTool(name: string, input: AppRecord): Pro
   return { ...intentBase, intentId: `intent_${canonicalHash(fingerprint)}` };
 }
 
-export function clearAppIntentCatalogCache(): void { pendingCatalogs.clear(); cachedCatalogs = new Map(); manifestCache = createManifestCache(); }
+export function clearAppIntentCatalogCache(): void {
+  pendingCatalogs.clear();
+  cachedCatalogs = new Map();
+  manifestCache = createManifestCache();
+  lastCacheTime = -Infinity;
+}
