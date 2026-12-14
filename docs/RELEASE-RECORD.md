@@ -30,11 +30,11 @@ lands in the following commit.
 ```json
 {
   "package": "@r3e/neo-mcp",
-  "version": "4.3.0-rc.26",
-  "archiveFileName": "neo-mcp-4.3.0-rc.26.tar.gz",
-  "archiveSha256": "400831595b439c90c6b760efda77e0c7bd1fdd2cd8d67ee07cbd11aabed05058",
-  "archiveBytes": 434445,
-  "sourceCommit": "6b537134bea1c8c91e28d5f31c0a0047d7d9bccc",
+  "version": "4.3.0-rc.27",
+  "archiveFileName": "neo-mcp-4.3.0-rc.27.tar.gz",
+  "archiveSha256": "64991fc516d418137d8da98cba685a3f7fd9afc9b752a3e570da3a9173b896cd",
+  "archiveBytes": 435671,
+  "sourceCommit": "4030f344919e11da373d5568cd77375dfa16b6d3",
   "contents": [
     "dist/",
     "package.json",
@@ -61,6 +61,8 @@ lands in the following commit.
 | `toolchain` | the toolchain the build is expected to use |
 
 ## Prior release
+
+The unpublished 4.3.0-rc.26 record remains on the local branch `codex/neoos-account-rc26` at `ae9fa3c`. Its archive is unchanged.
 
 The [4.2.1 record](https://github.com/r3e-network/neo-mcp/blob/1826567/docs/RELEASE-RECORD.md) remains bound to its original source. This candidate is unpublished.
 
