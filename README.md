@@ -12,7 +12,7 @@
 
 The two HTTP servers are unrelated and configured separately. See [Remote MCP 2026 HTTP](#remote-mcp-2026-http) and [docs/remote-mcp-transport.md](./docs/remote-mcp-transport.md).
 
-Current version: `4.3.0-rc.25`. Node.js `>=22` is required. Version 4 speaks only
+Current version: `4.3.0-rc.26`. Node.js `>=22` is required. Version 4 speaks only
 MCP `2026-07-28`; clients using the removed initialization/session protocol are
 rejected rather than downgraded.
 
@@ -74,6 +74,8 @@ Use `list_apps` with `{"kind":"minigames","network":"neo-n3-testnet","limit":8}`
 `get_app_capabilities` returns `supportedNetworks` and the complete declaration. Pass `network` to include `networkScope.appSupported` and `networkScope.capabilityIds`. The IDs match the app networks, action chain and any explicit action networks. An empty list means no declared action matches that network. These fields describe published metadata only. Runtime availability and permissions require separate checks.
 
 `count` covers all matches. Pass `nextOffset` as `offset` with the same filters until it is null. Page size is 1–50 and defaults to 20 when only the offset is supplied. Omitting both controls keeps the complete list. Restart paging when a catalog digest changes. Repeated pages with the same filters reuse ordered matches within one catalog revision. Each response has its own rows and network lists. Catalog support declarations do not guarantee live runtime availability.
+
+For games, `get_app_capabilities` also returns `gameRuntime` when the verified release declares a recognized orientation or cloud sync setting. `orientation` may be `portrait`, `landscape` or `adaptive`. A boolean `cloudSync` records the publisher's setting. An absent field means unknown. Always check the actual save result before telling a player that progress is recoverable. These hints use the same manifest read and stay out of transaction drafts.
 
 If a release declaration cannot be verified, `get_app_capabilities` and `draft_app_intent` can return `app_release_unverified`. The optional `catalogEntry` contains public directory metadata for a preview. It does not establish runtime availability. Check that the returned ID matches the request and use the directory kind to choose a preview route. Do not infer a launch or a draft from this error.
 
@@ -409,6 +411,12 @@ See [DOCKER.md](./docs/DOCKER.md) for image, volume, and helper-script details.
 ## MCP Tools and Resources
 
 The default MCP surface exposes 59 non-custodial tools. Every tool that both chains implement takes a required `chain` discriminator, `"n3"` or `"neox"`, with no silent default; single-chain tools reject the chain they do not serve. The `network` parameter is always `"mainnet"` or `"testnet"`; the registry rewrites it for Neo X internally, so callers never spell out a chain-qualified network name.
+
+For an N3 account overview, use `summarize_account_activity`. The tool samples
+the tip after reading transfer history. The reported hash and time belong to
+that height. If a header cannot be verified, those fields stay empty. An
+unavailable claimable GAS amount is distinct from zero. A later call samples
+the node again.
 
 - Server and data utilities: `get_network_mode`, `get_wallet`, `inspect_neo_value`, `convert_neo_data`, `get_neo_service_info`, `analyze_stablecoins`
 - Chain, both chains: `get_chain_info`, `get_block_height`, `get_block`, `get_transaction`, `get_transaction_status`, `get_balance`

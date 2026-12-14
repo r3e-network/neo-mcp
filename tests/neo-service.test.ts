@@ -190,6 +190,9 @@ jest.mock('@cityofzion/neon-js', () => {
           if (method === 'getrawtransaction') return Promise.resolve(mockTransaction);
           if (method === 'getaccountstate') return Promise.resolve(mockAccountState);
           if (method === 'getversion') return Promise.resolve({ protocol: { network: mockNetworkMagic } });
+          if (method === 'getunclaimedgas') {
+            return Promise.resolve({ address: queryOrMethod.params[0], unclaimed: mockUnclaimedGas });
+          }
           if (method === 'getnep17balances') {
             return Promise.resolve({
               address: 'NaMLm1hwCaQitxmLboJGo2XJkG8PSYvuyr',
@@ -668,6 +671,15 @@ describe('NeoService', () => {
 
 
 
+test('a status-only log skips transfer enrichment without changing the full log or source', async () => {
+  const hash = mockApplicationLog.txid;
+  const raw = await neoService.getApplicationLog(hash, { enrichNotifications: false });
+  expect(raw).toBe(mockApplicationLog);
+  const enriched = await neoService.getApplicationLog(hash);
+  expect(enriched.executions[0].notifications[0].parsed.type).toBe('nep17_transfer');
+  expect(mockApplicationLog.executions[0].notifications[0]).not.toHaveProperty('parsed');
+});
+
 test('getApplicationLog decodes little-endian transfer participants', async () => {
   const applicationLog = await neoService.getApplicationLog('0xabcdef1234567890');
   const notification = applicationLog.executions[0].notifications[0];
@@ -722,6 +734,19 @@ test('getApplicationLog classifies four-field transfers as NEP-11 and retains th
     amount: '1',
     tokenId: tokenId.toString('hex'),
   });
+});
+
+test('getUnclaimedGas rejects wrong owners, missing values and rounded amounts', async () => {
+  const address = 'NaMLm1hwCaQitxmLboJGo2XJkG8PSYvuyr';
+  const rpc = (neoService as any).rpcClient;
+  rpc.execute = jest.fn();
+  for (const payload of [null, { unclaimed: '1' }, { address: 'another', unclaimed: '42' },
+    { address }, { address, unclaimed: Number.MAX_SAFE_INTEGER + 1 }, { address, unclaimed: '1.5' }]) {
+    rpc.execute.mockResolvedValueOnce(payload);
+    await expect(neoService.getUnclaimedGas(address)).rejects.toThrow(/invalid unclaimed GAS balance|different or missing address/);
+  }
+  rpc.execute.mockResolvedValueOnce({ address, unclaimed: '90071992547409931234567' });
+  await expect(neoService.getUnclaimedGas(address)).resolves.toEqual({ address, unclaimedGas: '90071992547409931234567' });
 });
 
 test('getUnclaimedGas returns the address and amount', async () => {

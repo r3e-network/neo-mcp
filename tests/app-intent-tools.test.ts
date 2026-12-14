@@ -223,6 +223,43 @@ test('write drafts ask for in-app confirmation while reads stay reviewable', asy
     canSign: false, canBroadcast: false, transaction: null });
 });
 
+test('describes game display and sync from the verified manifest without additional reads or draft fields', async () => {
+  const game = {
+    app_id: 'minigame-white', kind: 'minigames', slug: 'white', version: '1.0.0',
+    supported_networks: ['neo-n3-mainnet'], release_sha256: '0123456789abcdef'.repeat(4),
+    entry_url: 'https://cdn.neoos.network/minigames/white/1.0.0/0123456789abcdef/index.html',
+    manifest_url: 'https://cdn.neoos.network/minigames/white/1.0.0/0123456789abcdef/neo-manifest.json',
+  };
+  let reads = 0;
+  const release = {
+    id: game.app_id, version: game.version,
+    runtime: { orientation: 'landscape', source_entry: 'ignored' },
+    game_state: { version: 1, cloud_sync: false, extra: 'ignored' },
+  };
+  (global.fetch as jest.Mock).mockImplementation(async (url: string) => {
+    if (url === game.manifest_url) {
+      reads++;
+      return new Response(JSON.stringify(release));
+    }
+    return new Response(JSON.stringify({ apps: url.includes('minigames.json') ? [game] : [] }));
+  });
+  const load = () => dispatchAppIntentTool('get_app_capabilities', { appId: game.app_id });
+  const [first, second] = await Promise.all([load(), load()]);
+  expect(first.gameRuntime).toEqual({ orientation: 'landscape', cloudSync: false });
+  (first.gameRuntime as Record<string, unknown>).orientation = 'portrait';
+  expect(second.gameRuntime).toEqual({ orientation: 'landscape', cloudSync: false });
+  expect((await load()).gameRuntime).toEqual(second.gameRuntime);
+  const draft = await dispatchAppIntentTool('draft_app_intent', {
+    appId: game.app_id, action: 'open_app', network: 'neo-n3-mainnet',
+  });
+  expect(draft).not.toHaveProperty('gameRuntime');
+  expect(reads).toBe(1);
+  clearAppIntentCatalogCache();
+  release.runtime.orientation = 'unrecognized';
+  release.game_state.version = 2;
+  expect(await load()).not.toHaveProperty('gameRuntime');
+});
+
 test('discovers a published game from the game catalog and derives only safe reads', async () => {
   clearAppIntentCatalogCache();
   const game = {
@@ -565,6 +602,59 @@ function mockSkillGames(slugs: string[], manifest: (slug: string) => Promise<Res
   });
 }
 
+describe('published manifest identity', () => {
+  const appId = 'minigame-probe';
+  const version = '1.0.0';
+  const digest = '0123456789abcdef'.repeat(4);
+  const inspect = () => dispatchAppIntentTool('get_app_capabilities', { appId });
+
+  test.each([
+    { id: appId }, { app_id: appId }, { appId }, { id: appId, app_id: appId, appId },
+  ])('accepts consistent aliases %j and case-insensitive release hashes', async ids => {
+    const row = {
+      app_id: appId, slug: 'probe', version, release_sha256: digest,
+      manifest_url: `https://cdn.neoos.network/minigames/probe/1.0.0/${digest.slice(0, 16)}/neo-manifest.json`,
+    };
+    (global.fetch as jest.Mock).mockImplementation(async (url: string) => {
+      if (url.endsWith('/miniapps.json')) return Response.json({ apps: [] });
+      if (url.endsWith('/minigames.json')) return Response.json({ apps: [row] });
+      return Response.json({ ...ids, version, release_sha256: digest.toUpperCase() });
+    });
+    await expect(inspect()).resolves.toMatchObject({ appId });
+  });
+
+  test.each<[Record<string, unknown>, string]>([
+    [{}, 'manifest_app_id_missing'],
+    [{ id: appId, app_id: 'other' }, 'manifest_app_id_mismatch'],
+    [{ id: appId, appId: 'other' }, 'manifest_app_id_mismatch'],
+    [{ app_id: appId, appId: 'other' }, 'manifest_app_id_mismatch'],
+    [{ id: null, appId }, 'manifest_app_id_mismatch'],
+    [{ id: appId, appId: null }, 'manifest_app_id_mismatch'],
+    [{ id: [appId] }, 'manifest_app_id_mismatch'],
+    [{ id: appId, release_sha256: null }, 'manifest_release_digest_mismatch'],
+    [{ id: appId, release_sha256: [digest] }, 'manifest_release_digest_mismatch'],
+    [{ id: appId, release_sha256: '' }, 'manifest_release_digest_mismatch'],
+    [{ id: appId, version: [version] }, 'manifest_version_mismatch'],
+  ])('rejects ambiguous or malformed fields %j without caching them', async (fields, code) => {
+    let reads = 0;
+    mockSkillGames(['probe'], async () => Response.json(++reads === 1 ? { version, ...fields } : { version, appId }));
+    await expect(inspect()).rejects.toThrow(code);
+    await expect(inspect()).resolves.toMatchObject({ appId });
+    expect(reads).toBe(2);
+  });
+
+  test('does not read or cache a partial HTTP response even if the body contains complete JSON', async () => {
+    const partial = Response.json({ id: appId, version }, { status: 206 });
+    const cancel = jest.spyOn(partial.body!, 'cancel');
+    let reads = 0;
+    mockSkillGames(['probe'], async () => ++reads === 1 ? partial : Response.json({ id: appId, version }));
+    await expect(inspect()).rejects.toThrow('manifest_unavailable');
+    expect(cancel).toHaveBeenCalledTimes(1);
+    await expect(inspect()).resolves.toMatchObject({ appId });
+    expect(reads).toBe(2);
+  });
+});
+
 function skillManifest(slug: string, label = slug) {
   return Response.json({
     id: 'minigame-' + slug, version: '1.0.0',
@@ -693,4 +783,45 @@ test('failed reads and drafts return only the public catalog identity for previe
       expect(JSON.stringify(failure)).not.toMatch(/unrelated|other title|neo-manifest|open_app/);
     }
   }
+});
+
+test('releases expired manifest generations without extending valid entries on a read', async () => {
+  const clock = jest.spyOn(Date, 'now').mockReturnValue(1_000);
+  const inspect = (slug: string) => dispatchAppIntentTool('get_app_capabilities', { appId: 'minigame-' + slug });
+  const reads: string[] = [];
+  mockSkillGames(['first', 'second', 'third'], async slug => {
+    reads.push(slug);
+    return skillManifest(slug);
+  });
+  try {
+    // A refetch alone does not prove that old, never-requested keys are
+    // released. Locate the completed map on its first write, then restore
+    // Map immediately so no test-only observer is needed in the dispatcher.
+    const writes = jest.spyOn(Map.prototype, 'set');
+    let completed: Map<string, unknown>;
+    try {
+      await inspect('first');
+      const i = writes.mock.calls.findIndex(([key, value]) =>
+        typeof key === 'string' && key.startsWith('minigame-first|') && value?.expiresAt === 61_000);
+      completed = writes.mock.contexts[i] as Map<string, unknown>;
+    } finally {
+      writes.mockRestore();
+    }
+    expect(completed.size).toBe(1);
+    clock.mockReturnValue(30_000);
+    await inspect('second');
+    clock.mockReturnValue(60_999);
+    await inspect('first');
+    expect(reads).toEqual(['first', 'second']);
+    clock.mockReturnValue(61_000);
+    await inspect('third');
+    expect(completed.size).toBe(2);
+    expect([...completed.keys()].some(key => key.startsWith('minigame-first|'))).toBe(false);
+    await inspect('second');
+    expect(reads).toEqual(['first', 'second', 'third']);
+    clock.mockReturnValue(90_000);
+    await Promise.all([inspect('second'), inspect('second')]);
+    expect(reads).toEqual(['first', 'second', 'third', 'second']);
+    expect(completed.size).toBe(2);
+  } finally { clock.mockRestore(); }
 });

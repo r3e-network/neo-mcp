@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.3.0-rc.26] - 2026-12-14
+
+- Share overlapping public balance, transaction and transfer reads within their network and RPC scope.
+- Read an N3 block header for account activity. A node without the header method can still supply a full block. Each new history samples its own tip.
+- Validate the account and integer amount before reporting unclaimed GAS. Preserve the sampled height when a header cannot be verified.
+- Improve app catalog navigation and distinguish a release preview from a verified action.
+
 ## [4.3.0-rc.25] - 2026-12-13
 
 - Rank exact app and game identities before partial matches across pages and localized names.

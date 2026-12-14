@@ -524,6 +524,26 @@ describe('Tool Handlers', () => {
       expect(result.result).toHaveProperty('hash');
     });
 
+    test('shares only concurrent transaction reads with status, preserving both public shapes', async () => {
+      const hash = '0x' + 'aa'.repeat(32);
+      const service = mockNeoServices.get(NeoNetwork.MAINNET) as any;
+      service.getTransaction = jest.fn().mockResolvedValue({ hash, confirmations: 3, sender: 'example' });
+      service.getApplicationLog = jest.fn().mockResolvedValue({ txid: hash, executions: [{ vmstate: 'HALT' }] });
+      const [full, status, duplicate] = await Promise.all([
+        callTool('get_transaction', { network: 'mainnet', txid: hash }, mockNeoServices, mockContractServices),
+        callTool('n3_node_get_transaction_status', { network: 'mainnet', hash }, mockNeoServices, mockContractServices),
+        callTool('get_transaction', { network: 'mainnet', txid: hash }, mockNeoServices, mockContractServices),
+      ]);
+      expect(duplicate.result).toEqual(full.result);
+      expect(duplicate.result).not.toBe(full.result);
+      expect(full.result).toEqual({ hash, confirmations: 3, sender: 'example' });
+      expect(status.result).toMatchObject({ hash, status: 'confirmed', succeeded: true });
+      expect(service.getTransaction).toHaveBeenCalledTimes(1);
+      expect(service.getApplicationLog).toHaveBeenCalledWith(hash, { enrichNotifications: false });
+      await callTool('get_transaction', { network: 'mainnet', txid: hash }, mockNeoServices, mockContractServices);
+      expect(service.getTransaction).toHaveBeenCalledTimes(2);
+    });
+
     test('should handle invalid transaction hash', async () => {
       const input = { network: 'mainnet', txid: 'invalid' };
       const result = await callTool('get_transaction', input, mockNeoServices, mockContractServices);

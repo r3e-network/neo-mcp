@@ -45,6 +45,7 @@ export interface TransactionWaitOptions {
 }
 
 export interface AccountBalanceResult {
+  balanceScope?: 'nep17' | 'native_only';
   address: unknown;
   balance: Array<{
     asset?: string;
@@ -255,6 +256,16 @@ export class NeoService {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error';
       throw new Error(`Failed to get block ${hashOrHeight}: ${errorMessage}`);
     }
+  }
+
+  /** Read only the header when a caller needs a height, hash and timestamp. */
+  async getBlockHeader(height: number): Promise<Record<string, unknown>> {
+    if (!Number.isSafeInteger(height) || height < 0 || height > 0xffffffff) {
+      throw new ValidationError('Invalid N3 block height');
+    }
+    return await this.withRpcDeadline(
+      () => this.rpcClient.getBlockHeader(height, 1)
+    ) as unknown as Record<string, unknown>;
   }
 
   /** Match an indexed height to the canonical hash reported by the node. */
@@ -483,45 +494,50 @@ export class NeoService {
     };
   }
 
-  private buildTransferHistoryEntry(entry: Nep17TransferEntry, accountAddress: string, direction: 'sent' | 'received') {
-    if (!entry || typeof entry !== 'object') {
-      return entry;
-    }
+  private enrichTransfers(transfers: Nep17TransfersResponse | Nep11TransfersResponse, accountAddress: string) {
+    if (!transfers || typeof transfers !== 'object') return transfers;
 
-    const selfParty = this.enrichKnownParty(accountAddress) ?? { address: accountAddress };
-    const counterparty = this.enrichKnownParty(entry.transferaddress) ?? (entry.transferaddress ? { address: entry.transferaddress } : null);
-    const from = direction === 'sent' ? selfParty : counterparty;
-    const to = direction === 'sent' ? counterparty : selfParty;
-    const timestampMs = typeof entry.timestamp === 'number'
-      ? entry.timestamp
-      : (typeof entry.timestamp === 'string' && /^\d+$/.test(entry.timestamp) ? Number.parseInt(entry.timestamp, 10) : null);
-
-    return {
-      ...entry,
-      direction,
-      ...(timestampMs !== null && Number.isFinite(timestampMs)
-        ? { timestampIso: new Date(timestampMs).toISOString() }
-        : {}),
-      ...(entry.assethash ? { asset: this.buildAssetDescriptor(entry.assethash) } : {}),
-      ...(from ? { from } : {}),
-      ...(to ? { to } : {}),
-      ...(counterparty ? { counterparty } : {}),
+    // Never carry metadata across responses or networks. Repeated parties
+    // and native assets otherwise redo address conversion and SVG generation
+    // for every event. Return independent objects just as before.
+    const remember = <T extends { knownAccount?: KnownAccountMetadata } | null>(lookup: (id: string) => T) => {
+      const cache = new Map<string, T>();
+      return (id: string) => {
+        let value = cache.get(id);
+        if (value === undefined) {
+          value = lookup(id);
+          if (cache.size < 128) cache.set(id, value);
+        }
+        return value?.knownAccount
+          ? { ...value, knownAccount: { ...value.knownAccount } }
+          : value && { ...value };
+      };
     };
-  }
-
-  private enrichNep17Transfers(transfers: Nep17TransfersResponse, accountAddress: string) {
-    if (!transfers || typeof transfers !== 'object') {
-      return transfers;
-    }
-
+    const party = remember(id => this.enrichKnownParty(id));
+    const asset = remember(id => this.buildAssetDescriptor(id));
+    const enrich = (entry: Nep17TransferEntry, direction: 'sent' | 'received') => {
+      if (!entry || typeof entry !== 'object') return entry;
+      const self = party(accountAddress) ?? { address: accountAddress };
+      const counterparty = entry.transferaddress
+        ? party(entry.transferaddress) ?? { address: entry.transferaddress } : null;
+      const from = direction === 'sent' ? self : counterparty;
+      const to = direction === 'sent' ? counterparty : self;
+      const timestamp = entry.timestamp;
+      const ms = typeof timestamp === 'string' && /^\d+$/.test(timestamp) ? Number(timestamp) : timestamp;
+      return {
+        ...entry, direction,
+        ...(typeof ms === 'number' && Number.isFinite(ms) && Math.abs(ms) <= 8_640_000_000_000_000
+          ? { timestampIso: new Date(ms).toISOString() } : {}),
+        ...(entry.assethash ? { asset: asset(entry.assethash) } : {}),
+        ...(from ? { from } : {}),
+        ...(to ? { to } : {}),
+        ...(counterparty ? { counterparty } : {}),
+      };
+    };
     return {
       ...transfers,
-      sent: Array.isArray(transfers.sent)
-        ? transfers.sent.map((entry: Nep17TransferEntry) => this.buildTransferHistoryEntry(entry, accountAddress, 'sent'))
-        : transfers.sent,
-      received: Array.isArray(transfers.received)
-        ? transfers.received.map((entry: Nep17TransferEntry) => this.buildTransferHistoryEntry(entry, accountAddress, 'received'))
-        : transfers.received,
+      sent: Array.isArray(transfers.sent) ? transfers.sent.map(row => enrich(row, 'sent')) : transfers.sent,
+      received: Array.isArray(transfers.received) ? transfers.received.map(row => enrich(row, 'received')) : transfers.received,
     };
   }
 
@@ -547,22 +563,6 @@ export class NeoService {
       balance: Array.isArray(balances.balance)
         ? balances.balance.map((entry: Nep11BalanceEntry) => this.buildNep11BalanceEntry(entry))
         : balances.balance,
-    };
-  }
-
-  private enrichNep11Transfers(transfers: Nep11TransfersResponse, accountAddress: string) {
-    if (!transfers || typeof transfers !== 'object') {
-      return transfers;
-    }
-
-    return {
-      ...transfers,
-      sent: Array.isArray(transfers.sent)
-        ? transfers.sent.map((entry: Nep17TransferEntry) => this.buildTransferHistoryEntry(entry, accountAddress, 'sent'))
-        : transfers.sent,
-      received: Array.isArray(transfers.received)
-        ? transfers.received.map((entry: Nep17TransferEntry) => this.buildTransferHistoryEntry(entry, accountAddress, 'received'))
-        : transfers.received,
     };
   }
 
@@ -661,11 +661,14 @@ export class NeoService {
    * @param txid Transaction hash
    * @returns Application log payload
    */
-  async getApplicationLog(txid: string) {
+  async getApplicationLog(txid: string, options?: { enrichNotifications?: boolean }) {
     try {
-      return this.enrichApplicationLog(await this.withRpcDeadline(
+      const log = await this.withRpcDeadline(
         () => this.rpcClient.getApplicationLog(txid)
-      ) as unknown as Record<string, unknown>);
+      ) as unknown as Record<string, unknown>;
+      // The status tool consumes only the VM outcome. Full log callers
+      // still receive the original transfer and address enrichment.
+      return options?.enrichNotifications === false ? log : this.enrichApplicationLog(log);
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error';
       throw new Error(`Failed to get application log for ${txid}: ${errorMessage}`);
@@ -679,10 +682,17 @@ export class NeoService {
    */
   async getUnclaimedGas(address: string) {
     try {
-      const unclaimedGas = await this.withRpcDeadline(() => this.rpcClient.getUnclaimedGas(address));
+      // The SDK convenience method drops the echoed account. Check it
+      // before associating the raw units with the requested address.
+      const result = await this.withRpcDeadline(() =>
+        this.rpcClient.execute(new neonJs.rpc.Query({ method: 'getunclaimedgas', params: [address] }))
+      ) as { address?: unknown; unclaimed?: unknown } | null;
+      if (result?.address !== address) {
+        throw new Error('Neo RPC returned unclaimed GAS for a different or missing address');
+      }
       return {
         address,
-        unclaimedGas: typeof unclaimedGas === 'string' ? unclaimedGas : String(unclaimedGas),
+        unclaimedGas: exactBalanceAmount(result.unclaimed, 'unclaimed GAS'),
       };
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error';
@@ -738,7 +748,7 @@ export class NeoService {
         }))
       );
 
-      return this.enrichNep17Transfers(transfers as Nep17TransfersResponse, address);
+      return this.enrichTransfers(transfers as Nep17TransfersResponse, address);
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error';
       throw new Error(`Failed to get NEP-17 transfers for address ${address}: ${errorMessage}`);
@@ -818,7 +828,7 @@ export class NeoService {
         }))
       );
 
-      return this.enrichNep11Transfers(transfers as Nep11TransfersResponse, address);
+      return this.enrichTransfers(transfers as Nep11TransfersResponse, address);
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error';
       throw new Error(`Failed to get NEP-11 transfers for address ${address}: ${errorMessage}`);
@@ -1007,6 +1017,7 @@ export class NeoService {
           }
           return {
             address: balanceResult.address,
+            balanceScope: 'nep17',
             balance: (balanceResult.balance as Record<string, unknown>[]).map((item: Record<string, unknown>) => ({
               asset_hash: item.assethash,
               amount: exactBalanceAmount(item.amount, 'NEP-17'),
@@ -1064,6 +1075,7 @@ export class NeoService {
 
           return {
             address,
+            balanceScope: 'native_only',
             balance: [
               {
                 asset: 'NEO',

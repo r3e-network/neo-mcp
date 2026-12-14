@@ -201,7 +201,7 @@ const SPECS: PublicToolSpec[] = [
   },
   {
     name: 'get_app_capabilities',
-    description: 'Inspect an app or game intent capability declaration, including typed actions and parameter schemas. Read-only.',
+    description: 'Inspect an app or game intent capability declaration, including typed actions, parameter schemas and optional game orientation and cloud sync declarations. Read-only.',
     inputSchema: {
       appId: z.string().min(1).max(200).describe('Published MiniApp or MiniGame ID'),
       network: z.enum(['neo-n3-mainnet', 'neo-n3-testnet', 'neo-x-mainnet', 'neo-x-testnet']).optional().describe('Include matching capability IDs in networkScope while retaining the full declaration'),

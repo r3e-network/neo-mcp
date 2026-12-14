@@ -1,9 +1,9 @@
 /**
  * `summarize_account_activity` — what an address did in a time window, computed on the server.
  *
- * The four reads are the same ones the existing `get_nep17_transfers`, `get_unclaimed_gas` and
- * block tools already make, so this tool reaches nothing new: it aggregates, it does not add a
- * data source. Every total is summed by
+ * This uses transfer history, unclaimed GAS, a block count and a verbose header.
+ * Only nodes without a header method need to return the full block.
+ * Every total is summed by
  * {@link module:utils/account-activity-summary.buildAccountActivitySummary}; the model is never
  * asked to add transfers, and any figure the underlying data cannot support is reported as
  * unavailable rather than estimated.
@@ -20,9 +20,8 @@ import {
 import { resolveKnownAccount } from '../metadata/known-accounts';
 import { ValidationError } from '../utils/errors';
 import { validateAddress } from '../utils/validation';
+import { defaultDecimalsForScriptHash } from '../utils/transaction-proposal';
 
-/** The Neo N3 native tokens NEO and GAS both carry 8 decimals. A protocol constant, not a guess. */
-const NATIVE_TOKEN_DECIMALS = 8;
 const MAX_TOP_COUNTERPARTIES = 25;
 const MIN_TOP_COUNTERPARTIES = 1;
 const MAX_TIMESTAMP_MS = 8_640_000_000_000_000;
@@ -85,11 +84,16 @@ function readBlockTime(value: unknown): number | null {
 }
 
 /** Reject a payload that is not a `getnep17transfers` shape instead of reading it as "no activity". */
-function readHistory(payload: unknown): RawTransferHistory {
+function readHistory(payload: unknown, address: string, network: string | null): RawTransferHistory {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
     throw new Error('Failed to summarize account activity: transfer history unreadable');
   }
   const record = payload as Record<string, unknown>;
+  if ((record.address != null && record.address !== address)
+    || (record.network != null && record.network !== network)
+    || (record.chain != null && record.chain !== 'n3')) {
+    throw new Error('Failed to summarize account activity: transfer history mismatch');
+  }
   const history: RawTransferHistory = {};
   for (const direction of ['sent', 'received'] as const) {
     const list = record[direction];
@@ -103,19 +107,24 @@ function readHistory(payload: unknown): RawTransferHistory {
 }
 
 /** The node's claimable-GAS figure, passed through unrescaled. */
-function readGasClaims(payload: unknown): { available: boolean; unclaimedGas: string | null; source: string | null; reason?: string } {
+function readGasClaims(payload: unknown, address: string): { available: boolean; unclaimedGas: string | null; source: string | null; reason?: string } {
   const source = 'rpc:getunclaimedgas';
-  if (typeof payload === 'string') {
-    return { available: true, unclaimedGas: payload, source };
-  }
-  if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
-    const record = payload as Record<string, unknown>;
-    const value = typeof record.unclaimedGas === 'string'
-      ? record.unclaimedGas
-      : (typeof record.unclaimed === 'string' ? record.unclaimed : null);
-    if (value !== null) return { available: true, unclaimedGas: value, source };
+  const record = payload && typeof payload === 'object' && !Array.isArray(payload)
+    ? payload as Record<string, unknown> : null;
+  const value = record ? record.unclaimedGas ?? record.unclaimed : payload;
+  if ((record?.address == null || record.address === address)
+    && typeof value === 'string' && /^(?:0|[1-9]\d{0,77})(?:\.\d{1,8})?$/.test(value)) {
+    return { available: true, unclaimedGas: value, source };
   }
   return { available: false, unclaimedGas: null, source: null, reason: 'gas_claims_unreadable' };
+}
+
+async function claimableGas(sources: AccountActivitySources, address: string) {
+  try {
+    return readGasClaims(await sources.getUnclaimedGas(address), address);
+  } catch {
+    return { available: false, unclaimedGas: null, source: null, reason: 'gas_claims_unavailable' };
+  }
 }
 
 async function readDataThrough(sources: AccountActivitySources) {
@@ -140,7 +149,10 @@ async function readDataThrough(sources: AccountActivitySources) {
   let blockTimeMs: number | null = null;
   try {
     const header = await sources.getBlock(block);
-    const hash = header?.hash;
+    if (header?.index !== block && header?.index !== String(block)) {
+      throw new Error('Unexpected block header height');
+    }
+    const hash = header.hash;
     blockHash = typeof hash === 'string' && /^0x[0-9a-f]{64}$/i.test(hash) ? hash.toLowerCase() : null;
     blockTimeMs = readBlockTime(header?.time);
   } catch {
@@ -182,16 +194,11 @@ export async function summarizeAccountActivity(
   // The history read is not degraded: if it fails, the call fails. Claimable GAS and the
   // data-through block are reported as unavailable instead, so one slow read cannot invent
   // a zero for another.
-  const history = readHistory(await sources.getNep17Transfers(address, transferOptions));
-
-  let gasClaims: { available: boolean; unclaimedGas: string | null; source: string | null; reason?: string };
-  try {
-    gasClaims = readGasClaims(await sources.getUnclaimedGas(address));
-  } catch {
-    gasClaims = { available: false, unclaimedGas: null, source: null, reason: 'gas_claims_unavailable' };
-  }
-
-  const dataThrough = await readDataThrough(sources);
+  const history = readHistory(await sources.getNep17Transfers(address, transferOptions), address, network);
+  // Sample the tip after the history, independently of the optional claim read.
+  const [gasClaims, dataThrough] = await Promise.all([
+    claimableGas(sources, address), readDataThrough(sources),
+  ]);
 
   // Known-account metadata is keyed by network. The built-in native tokens carry the same
   // script hash on both networks; anything else is left unresolved rather than assumed.
@@ -203,9 +210,8 @@ export async function summarizeAccountActivity(
   const decimalsFor = (reference: string): DecimalsResolution | null => {
     const hash = normalizeAssetHash(reference);
     if (hash === null) return null;
-    const known = resolveKnownAccount(hash, metadataNetwork);
-    if (!known || known.kind !== 'native_token') return null;
-    return { decimals: NATIVE_TOKEN_DECIMALS, source: 'native_protocol' };
+    const decimals = defaultDecimalsForScriptHash(hash);
+    return decimals === undefined ? null : { decimals, source: 'native_protocol' };
   };
 
   return buildAccountActivitySummary({

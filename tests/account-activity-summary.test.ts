@@ -30,9 +30,10 @@ import {
   WINDOW_TO_MS,
 } from './fixtures/account-activity-fixtures';
 
-/** Verified decimals are known only for the Neo N3 native tokens (protocol constant, 8). */
+/** Verified decimals are known only for the Neo N3 native tokens. */
 const nativeOnlyDecimals = (scriptHash: string): DecimalsResolution | null => {
-  if (scriptHash === GAS_SCRIPT_HASH || scriptHash === NEO_SCRIPT_HASH) {
+  if (scriptHash === NEO_SCRIPT_HASH) return { decimals: 0, source: 'native_protocol' };
+  if (scriptHash === GAS_SCRIPT_HASH) {
     return { decimals: 8, source: 'native_protocol' };
   }
   return null;

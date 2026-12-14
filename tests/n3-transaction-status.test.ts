@@ -11,7 +11,8 @@
  * The service is a stub: no sockets, no timers, deterministic by construction.
  */
 
-import { handleN3TransactionStatus } from '../src/handlers/n3-transaction-status';
+import { withExplorerSignal } from '../src/contracts/explorer-read';
+import { handleN3TransactionStatus, readTransactionDetail } from '../src/handlers/n3-transaction-status';
 
 interface StubCalls {
   getTransaction: string[];
@@ -277,5 +278,125 @@ describe('Neo N3 partial responses', () => {
     expect(resultOf(await handleN3TransactionStatus({ hash: HASH }, service))).toMatchObject({
       status: 'confirmed', blockNumber: 98, succeeded: null, confirmations: 2,
     });
+  });
+});
+
+describe('concurrent public N3 status reads', () => {
+  const options = {
+    transaction: { hash: HASH, confirmations: 3 },
+    applicationLog: { txid: HASH, executions: [{ trigger: 'Application', vmstate: 'FAULT', gasconsumed: '12345' }] },
+    blockCount: 100,
+  };
+
+  it('joins details, logs and tips across new services only for matching listeners, RPC order and networks', async () => {
+    const { service, calls } = serviceStub(options);
+    const listener = {};
+    const fresh = (urls = ['node-a', 'node-b']) => ({ ...service, getRpcUrls: () => urls });
+    const detail = () => readTransactionDetail(fresh(), 'mainnet', HASH, listener);
+    const read = (scope = listener, urls?: string[], network = 'mainnet') =>
+      handleN3TransactionStatus({ hash: HASH, network }, fresh(urls), scope);
+    const [first, other, status, again] = await Promise.all([
+      detail(), detail(), read(), read(), read({}), read(listener, ['node-b', 'node-a']), read(listener, undefined, 'testnet'),
+    ]);
+    expect(first).toEqual(options.transaction);
+    expect(other).toEqual(first);
+    expect(other).not.toBe(first);
+    expect(resultOf(status)).toMatchObject({ blockNumber: 97, succeeded: false });
+    expect(again).toEqual(status);
+    expect(calls.getTransaction).toHaveLength(4);
+    expect(calls.getApplicationLog).toHaveLength(4);
+    expect(calls.getBlockCount).toBe(4);
+    await read();
+    expect(calls.getTransaction).toHaveLength(5);
+    expect(calls.getApplicationLog).toHaveLength(5);
+    expect(calls.getBlockCount).toBe(5);
+    await Promise.all([read(listener, []), read(listener, [])]);
+    expect(calls.getTransaction).toHaveLength(7);
+  });
+
+  it('does not publish another caller’s transaction or return a cancelled detail', async () => {
+    const { service, calls } = serviceStub(options);
+    const controller = new AbortController();
+    const cancelled = withExplorerSignal(controller.signal, () => readTransactionDetail(service, 'mainnet', HASH));
+    const status = handleN3TransactionStatus({ hash: HASH }, service);
+    controller.abort();
+    await expect(cancelled).rejects.toThrow();
+    expect(resultOf(await status)).toMatchObject({ status: 'confirmed', succeeded: false });
+    expect(calls.getTransaction).toHaveLength(1);
+    for (const change of [{ hash: BLOCK_HASH }, { hash: [HASH] }, { hash: null }, { txid: BLOCK_HASH },
+      { chain: 'neox' }, { network: 'testnet' }]) {
+      const mismatch = serviceStub({ transaction: { ...options.transaction, ...change } });
+      await expect(readTransactionDetail(mismatch.service, 'mainnet', HASH)).rejects.toThrow();
+      expect(errorTextOf(await handleN3TransactionStatus({ hash: HASH }, mismatch.service))).toBeTruthy();
+      expect(mismatch.calls.getApplicationLog).toHaveLength(0);
+    }
+  });
+
+  it('uses the selected service network if omitted and refuses conflicting selections before calling RPC', async () => {
+    const { service, calls } = serviceStub(options);
+    service.getNetwork = () => 'testnet';
+    expect(errorTextOf(await handleN3TransactionStatus({ hash: HASH, network: 'mainnet' }, service))).toBeTruthy();
+    expect(calls.getTransaction).toEqual([]);
+    expect(resultOf(await handleN3TransactionStatus({ hash: HASH }, service))).toMatchObject({
+      network: 'testnet', status: 'confirmed', succeeded: false, blockNumber: 97,
+    });
+  });
+
+  it('coalesces overlapping lookups only within one network and service, and re-reads after settlement', async () => {
+    const { service, calls } = serviceStub(options);
+    const other = serviceStub(options);
+    const input = { hash: HASH, network: 'mainnet' };
+    const [first, second, alternate, independent] = await Promise.all([
+      handleN3TransactionStatus(input, service),
+      handleN3TransactionStatus({ ...input, hash: HASH.slice(2).toUpperCase() }, service),
+      handleN3TransactionStatus({ ...input, network: 'testnet' }, service),
+      handleN3TransactionStatus(input, other.service),
+    ]);
+    expect(resultOf(first)).toMatchObject({ succeeded: false, gasConsumed: '12345' });
+    expect(resultOf(second)).toEqual({ ...resultOf(first), hash: '0x' + HASH.slice(2).toUpperCase() });
+    expect(resultOf(alternate).network).toBe('testnet');
+    expect(resultOf(independent)).toEqual(resultOf(first));
+    expect(calls).toEqual({ getTransaction: [HASH, HASH], getApplicationLog: [HASH, HASH], getBlockCount: 2 });
+    expect(other.calls.getTransaction).toEqual([HASH]);
+    await handleN3TransactionStatus(input, service);
+    expect(calls.getTransaction).toHaveLength(3);
+    expect(calls.getApplicationLog).toHaveLength(3);
+    expect(calls.getBlockCount).toBe(3);
+  });
+
+  it('recovers after a shared read fails without caching a missing execution', async () => {
+    let failTx = true;
+    let failLog = true;
+    const { service, calls } = serviceStub({
+      transaction: () => { if (failTx) throw new Error('RPC failure'); return options.transaction; },
+      applicationLog: () => { if (failLog) throw new Error('No log'); return options.applicationLog; },
+      blockCount: 100,
+    });
+    const read = () => handleN3TransactionStatus({ hash: HASH }, service);
+    for (const reply of await Promise.all([read(), read()])) expect(errorTextOf(reply)).toBeTruthy();
+    failTx = false;
+    for (const reply of await Promise.all([read(), read()])) {
+      expect(resultOf(reply)).toMatchObject({ status: 'confirmed', succeeded: null, applicationLogError: 'Application log unavailable' });
+    }
+    failLog = false;
+    expect(resultOf(await read())).toMatchObject({ status: 'confirmed', succeeded: false });
+    expect(calls.getTransaction).toHaveLength(3);
+    expect(calls.getApplicationLog).toHaveLength(2);
+  });
+
+  it('does not start follow-up reads for a canceled lookup, or cancel another reader', async () => {
+    for (const shared of [false, true]) {
+      const { service, calls } = serviceStub(options);
+      const controller = new AbortController();
+      const read = () => handleN3TransactionStatus({ hash: HASH }, service);
+      const first = withExplorerSignal(controller.signal, read);
+      const other = shared ? read() : null;
+      controller.abort();
+      expect(errorTextOf(await first)).toBeTruthy();
+      if (other) expect(resultOf(await other)).toMatchObject({ status: 'confirmed', succeeded: false });
+      expect(calls.getTransaction).toEqual([HASH]);
+      expect(calls.getApplicationLog).toHaveLength(shared ? 1 : 0);
+      expect(calls.getBlockCount).toBe(shared ? 1 : 0);
+    }
   });
 });

@@ -30,6 +30,10 @@ const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const ACTION = /^[a-z][a-z0-9._:-]{0,95}$/i;
 const SHA256 = /^[a-f0-9]{64}$/i;
 const MAX_CATALOG_BYTES = 4 * 1024 * 1024;
+const MAX_CATALOG_ENTRIES = 2_000;
+// One full revision of both catalogs, even during a fleet-wide skill scan.
+const MAX_COMPLETED_MANIFESTS = 2 * MAX_CATALOG_ENTRIES;
+const MANIFEST_TTL_MS = 60_000;
 const MAX_MANIFEST_BYTES = 512 * 1024;
 const MAX_CAPABILITIES = 64;
 const MAX_CAPABILITY_BYTES = 64 * 1024;
@@ -52,12 +56,27 @@ let cachedCatalogs = new Map<CatalogKind, { document: CatalogDocument; expiresAt
 // detaches in-flight reads and the still-queued work of an older scan.
 function createManifestCache() {
   return {
+    nextExpiry: Infinity,
     completed: new Map<string, { manifest: AppRecord; expiresAt: number }>(),
     pending: new Map<string, Promise<AppRecord>>(),
   };
 }
 type ManifestCache = ReturnType<typeof createManifestCache>;
 let manifestCache = createManifestCache();
+
+// Entries all have the same TTL from completion. Hits never reorder them,
+// so only an expired prefix needs visiting. Do not touch pending requests.
+function pruneManifests(cache: ManifestCache, now: number) {
+  if (now < cache.nextExpiry) return;
+  cache.nextExpiry = Infinity;
+  for (const [key, entry] of cache.completed) {
+    if (entry.expiresAt > now) {
+      cache.nextExpiry = entry.expiresAt;
+      break;
+    }
+    cache.completed.delete(key);
+  }
+}
 
 function obj(value: unknown): AppRecord { return value && typeof value === 'object' && !Array.isArray(value) ? value as AppRecord : {}; }
 function str(value: unknown, max = 512): string { return String(value ?? '').trim().slice(0, max); }
@@ -172,7 +191,7 @@ async function fetchCatalog(kind: CatalogKind, prior?: CatalogDocument): Promise
   const payload = obj(await readBoundedJson<unknown>(response, MAX_CATALOG_BYTES, `${kind} catalog`));
   if (!Array.isArray(payload.apps)) throw new Error('catalog_invalid_apps');
   if (payload.kind !== undefined && str(payload.kind, 32) !== kind) throw new Error('catalog_kind_mismatch');
-  if (payload.apps.length > 2000) throw new Error('catalog_too_large');
+  if (payload.apps.length > MAX_CATALOG_ENTRIES) throw new Error('catalog_too_large');
   if (payload.count !== undefined && (!Number.isInteger(payload.count) || payload.count !== payload.apps.length)) throw new Error('catalog_count_mismatch');
   const apps = payload.apps.map((row) => validateCatalogRow(row, kind)).filter((row) => !row.__disabled);
   const byId = new Map<string, AppRecord>();
@@ -314,6 +333,8 @@ function normalizeSkills(raw: unknown, capabilities: AppRecord[]): AppRecord[] {
 }
 
 async function manifestFor(app: AppRecord, cache: ManifestCache): Promise<AppRecord | null> {
+  const now = Date.now();
+  pruneManifests(cache, now);
   const url = str(app.__manifestUrl, 2048);
   if (!url) return null;
   const appId = appIdOf(app);
@@ -326,7 +347,8 @@ async function manifestFor(app: AppRecord, cache: ManifestCache): Promise<AppRec
   }
   const cacheKey = `${appId}|${version}|${releaseSha256}|${url}`;
   const previous = cache.completed.get(cacheKey);
-  if (previous && previous.expiresAt > Date.now()) return previous.manifest;
+  if (previous && previous.expiresAt > now) return previous.manifest;
+  if (previous) cache.completed.delete(cacheKey);
   const pending = cache.pending.get(cacheKey);
   if (pending) return pending;
   const request = fetchManifest(url, appId, version, releaseSha256).catch((error: unknown) => {
@@ -336,46 +358,89 @@ async function manifestFor(app: AppRecord, cache: ManifestCache): Promise<AppRec
   cache.pending.set(cacheKey, request);
   try {
     const manifest = await request;
-    cache.completed.set(cacheKey, { manifest, expiresAt: Date.now() + 60_000 });
+    // A previous revision can still finish while the new one is loading.
+    // Enforce the limit at completion, including a burst of parallel reads.
+    const completedAt = Date.now();
+    pruneManifests(cache, completedAt);
+    if (cache.completed.size >= MAX_COMPLETED_MANIFESTS) {
+      const oldest = cache.completed.keys().next();
+      if (!oldest.done) cache.completed.delete(oldest.value);
+    }
+    const expiresAt = completedAt + MANIFEST_TTL_MS;
+    cache.completed.set(cacheKey, { manifest, expiresAt });
+    cache.nextExpiry = Math.min(cache.nextExpiry, expiresAt);
     return manifest;
   } finally {
     cache.pending.delete(cacheKey);
   }
 }
 
+// Optional display hints are release declarations only. Never include them
+// in a draft, the capability schema, or the decision to sign an operation.
+type GameRuntime = { orientation?: 'portrait' | 'landscape' | 'adaptive'; cloudSync?: boolean };
+function declaredGameRuntime(manifest: AppRecord): GameRuntime | undefined {
+  const orientation = obj(manifest.runtime).orientation;
+  const state = obj(manifest.game_state);
+  const result: GameRuntime = {};
+  if (orientation === 'portrait' || orientation === 'landscape' || orientation === 'adaptive') {
+    result.orientation = orientation;
+  }
+  if (state.version === 1 && typeof state.cloud_sync === 'boolean') result.cloudSync = state.cloud_sync;
+  return result.orientation || result.cloudSync !== undefined ? result : undefined;
+}
+
 async function fetchManifest(url: string, appId: string, version: string, releaseSha256: string): Promise<AppRecord> {
   const response = await fetch(url, { headers: { Accept: 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(6000) });
-  if (!response.ok) {
+  if (response.status !== 200 || response.redirected) {
     void response.body?.cancel().catch(() => {});
-    throw new AppReleaseError(`manifest_${response.status}`);
+    throw new AppReleaseError(response.ok ? 'manifest_unavailable' : `manifest_${response.status}`);
   }
   const manifest = obj(await readBoundedJson<unknown>(response, MAX_MANIFEST_BYTES, 'App manifest'));
-  const manifestId = str(manifest.id ?? manifest.app_id ?? manifest.appId, 200);
-  if (!manifestId) throw new AppReleaseError('manifest_app_id_missing');
-  if (manifestId !== appId) throw new AppReleaseError('manifest_app_id_mismatch');
+  // A matching alias must not mask a contradictory declaration. Compare the
+  // original JSON values before caching, without stringifying or truncating.
+  const ids = ['id', 'app_id', 'appId'].filter(key => Object.prototype.hasOwnProperty.call(manifest, key));
+  if (!ids.length || ids.every(key => manifest[key] == null || manifest[key] === '')) {
+    throw new AppReleaseError('manifest_app_id_missing');
+  }
+  if (ids.some(key => manifest[key] !== appId)) throw new AppReleaseError('manifest_app_id_mismatch');
   if (manifest.success === false || ('result' in manifest && Array.isArray(manifest.errors))) {
     throw new AppReleaseError('manifest_unavailable');
   }
-  const manifestVersion = str(manifest.version, 80);
-  if (!manifestVersion) throw new AppReleaseError('manifest_version_missing');
-  if (version && manifestVersion !== version) throw new AppReleaseError('manifest_version_mismatch');
-  const manifestReleaseSha256 = str(manifest.release_sha256, 80).toLowerCase();
-  if (manifestReleaseSha256 && (!SHA256.test(manifestReleaseSha256) || (releaseSha256 && manifestReleaseSha256 !== releaseSha256))) {
-    throw new AppReleaseError('manifest_release_digest_mismatch');
+  const manifestVersion = manifest.version;
+  if (manifestVersion == null || manifestVersion === '') throw new AppReleaseError('manifest_version_missing');
+  if (typeof manifestVersion !== 'string' || (version && manifestVersion !== version)) {
+    throw new AppReleaseError('manifest_version_mismatch');
   }
-  return manifest;
+  if (Object.prototype.hasOwnProperty.call(manifest, 'release_sha256')) {
+    const digest = manifest.release_sha256;
+    if (typeof digest !== 'string' || !SHA256.test(digest) || (releaseSha256 && digest.toLowerCase() !== releaseSha256)) {
+      throw new AppReleaseError('manifest_release_digest_mismatch');
+    }
+  }
+  // The release identity was checked above. Only declaration data is
+  // consumed below. Do not keep assets, descriptions or other metadata.
+  return {
+    id: appId,
+    gameRuntime: declaredGameRuntime(manifest),
+    capabilities: manifest.intent_capabilities ?? manifest.intentCapabilities ?? manifest.capabilities,
+    skills: manifest.skills,
+  };
 }
 
 // Reuse only a verified pair of catalog and manifest objects. A new object on
 // either side forces revalidation, even if the app ID and version are unchanged.
 const checkedDeclarations = new WeakMap<AppRecord, WeakMap<AppRecord, string>>();
 
-async function capabilitiesOf(app: AppRecord, cache: ManifestCache): Promise<{ capabilities: AppRecord[]; skills: AppRecord[]; source: string }> {
+async function capabilitiesOf(app: AppRecord, cache: ManifestCache): Promise<{ capabilities: AppRecord[]; skills: AppRecord[]; source: string; gameRuntime?: GameRuntime }> {
   const catalogRaw = app.intent_capabilities ?? app.intentCapabilities ?? app.capabilities;
   const manifest = await manifestFor(app, cache);
   const checked = manifest && checkedDeclarations.get(app)?.get(manifest);
   if (checked) return JSON.parse(checked);
-  const manifestRaw = manifest?.intent_capabilities ?? manifest?.intentCapabilities ?? manifest?.capabilities;
+  // Copy the two scalar fields for this caller. A cache hit may be shared
+  // across concurrent requests, and the response is mutable by its consumer.
+  const display = appKindOf(app) === 'minigames' && manifest?.gameRuntime
+    ? { gameRuntime: { ...obj(manifest.gameRuntime) } } : {};
+  const manifestRaw = manifest?.capabilities;
   // Each normalization validates and detaches the schema. Reuse that result
   // for skill checks, release comparison and the caller's copy.
   const catalogResult = normalizeCapabilities(catalogRaw, app);
@@ -387,7 +452,7 @@ async function capabilitiesOf(app: AppRecord, cache: ManifestCache): Promise<{ c
       throw new AppReleaseError('manifest_capabilities_mismatch');
     }
     if (canonicalIntentJson(catalogSkills) !== canonicalIntentJson(manifestSkills)) throw new AppReleaseError('manifest_skills_mismatch');
-    const result = { ...manifestResult, skills: manifestSkills, source: 'declared' };
+    const result = { ...manifestResult, ...display, skills: manifestSkills, source: 'declared' };
     // Keep a detached snapshot so in-process callers can edit their own copy.
     const snapshot = JSON.stringify(result);
     if (Buffer.byteLength(snapshot) <= MAX_CAPABILITY_BYTES) {
@@ -395,8 +460,8 @@ async function capabilitiesOf(app: AppRecord, cache: ManifestCache): Promise<{ c
     }
     return result;
   }
-  if (manifestRaw !== undefined) return { ...manifestResult, skills: manifestSkills };
-  return { ...catalogResult, skills: catalogRaw === undefined ? [] : catalogSkills };
+  if (manifestRaw !== undefined) return { ...manifestResult, ...display, skills: manifestSkills };
+  return { ...catalogResult, ...display, skills: catalogRaw === undefined ? [] : catalogSkills };
 }
 
 function catalogMetaFor(app: AppRecord, catalogs: CatalogDocument[]): Record<string, unknown> {
@@ -630,6 +695,7 @@ export async function dispatchAppIntentTool(name: string, input: AppRecord): Pro
       schemaVersion: 1, intentSchemaVersion: 'neoos.intent-capabilities/v1', skillSchemaVersion: 'neoos.skill-manifest/v1',
       appId: normalized.appId, kind: appKindOf(app), appName: str(app.name) || normalized.appId, version: str(app.version) || null,
       supportedNetworks: appNetworks,
+      ...(capabilityResult.gameRuntime && { gameRuntime: capabilityResult.gameRuntime }),
       ...(requested && { networkScope: {
         network: requested, appSupported,
         capabilityIds: appSupported ? capabilities.filter(cap => matchesCapabilityNetwork(cap, requested)).map(cap => cap.id) : [],

@@ -278,7 +278,10 @@ export class McpHttpServer {
       options.keepAliveMs ?? DEFAULT_KEEP_ALIVE_MS,
       'keepAliveMs',
     );
-    this.createMcpServer = options.createMcpServer ?? createReadOnlyNeoServer;
+    // Each HTTP request still gets a separate protocol server and services.
+    // Only overlapping public balance and transfer reads on this listener share work.
+    const publicReads = {};
+    this.createMcpServer = options.createMcpServer ?? (() => createReadOnlyNeoServer(publicReads));
 
     this.mcpHandler = createMcpHandler(
       (ctx) => {
@@ -628,8 +631,8 @@ export function withWritesDisabled<T>(construct: () => T): T {
   }
 }
 
-function createReadOnlyNeoServer(): NeoMcpServer {
-  return withWritesDisabled(() => new NeoMcpServer());
+function createReadOnlyNeoServer(publicReads: object): NeoMcpServer {
+  return withWritesDisabled(() => new NeoMcpServer(publicReads));
 }
 
 function readIntEnv(env: NodeJS.ProcessEnv, key: string, fallback: number): number {

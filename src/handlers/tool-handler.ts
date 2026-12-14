@@ -50,7 +50,11 @@ import {
   dispatchNeoxProposalTool,
 } from './proposal-tools';
 import { NEOX_NODE_TOOLS, dispatchNeoxNodeTool } from './neox-node-tools';
-import { handleN3TransactionStatus } from './n3-transaction-status';
+import { handleN3TransactionStatus, readTransactionDetail } from './n3-transaction-status';
+import { beginPublicRead, readOnce } from './n3-public-read';
+import { isUnsupportedRpcMethodError } from '../utils/rpc-client';
+import type { Nep17TransfersResponse, Nep11TransfersResponse, Nep11BalancesResponse } from '../types/neo';
+import { checkExplorerCancellation } from '../contracts/explorer-read';
 import { NEO_DATA_TOOLS, dispatchNeoDataTool } from './neo-data-tools';
 import {
   ECOSYSTEM_META_TOOLS,
@@ -102,9 +106,34 @@ async function handleGetBlockchainInfo(input: Record<string, unknown>, neoServic
   }
 }
 
-async function handleGetBlockCount(input: Record<string, unknown>, neoService: NeoService): Promise<unknown> {
+// A summary must sample its tip after reading history. Scope follow-ups to
+// that specific transfer read, not to older direct calls or previous windows.
+function accountContext(service: NeoService, network: NeoNetwork, scope?: object) {
+  let owner = scope ?? service;
+  const key = (method: string, param?: string | number) =>
+    JSON.stringify([method, network, param, scope && service.getRpcUrls()]);
+  return {
+    getNep17Transfers: (address: string, window: TransferWindow) =>
+      readTransfers(service, network, scope, 'nep17', address, window, flight => { owner = flight; }),
+    getBlockCount: () => readOnce(owner, key('activity-tip'), () => service.getBlockCount()),
+    getUnclaimedGas: (address: string) =>
+      readOnce(owner, key('unclaimed-gas', address), () => service.getUnclaimedGas(address), true),
+    async getBlock(height: number) {
+      try {
+        return await readOnce(owner, key('activity-header', height), () => service.getBlockHeader(height));
+      } catch (error) {
+        // Never issue a second, larger read on timeout or malformed data.
+        if (!isUnsupportedRpcMethodError(error)) throw error;
+        return readOnce(owner, key('activity-block', height), () => service.getBlock(height));
+      }
+    },
+  };
+}
+
+async function handleGetBlockCount(neoService: NeoService, network: NeoNetwork, scope?: object): Promise<unknown> {
   try {
-    const count = await neoService.getBlockCount();
+    const count = await accountContext(neoService, network, scope).getBlockCount();
+    checkExplorerCancellation();
     return createSuccessResponse({
       blockCount: count,
       height: Math.max(0, count - 1),
@@ -178,10 +207,12 @@ async function handleGetBlock(input: Record<string, unknown>, neoService: NeoSer
   }
 }
 
-async function handleGetTransaction(input: Record<string, unknown>, neoService: NeoService): Promise<unknown> {
+async function handleGetTransaction(
+  input: Record<string, unknown>, neoService: NeoService, network: NeoNetwork, publicReads?: object,
+): Promise<unknown> {
   try {
-    validateHash(input.txid as string);
-    const tx = await neoService.getTransaction(input.txid as string);
+    const hash = validateHash(input.txid as string);
+    const tx = await readTransactionDetail(neoService, network, hash, publicReads);
     return createSuccessResponse(tx);
   } catch (error) {
     return handleError(error);
@@ -236,71 +267,125 @@ async function handleWaitForTransaction(input: Record<string, unknown>, neoServi
   }
 }
 
-async function handleGetUnclaimedGas(input: Record<string, unknown>, neoService: NeoService): Promise<unknown> {
+async function handleGetUnclaimedGas(
+  input: Record<string, unknown>, neoService: NeoService, network: NeoNetwork, scope?: object,
+): Promise<unknown> {
   try {
     validateAddress(input.address as string);
-    const result = await neoService.getUnclaimedGas(input.address as string);
+    const result = await accountContext(neoService, network, scope).getUnclaimedGas(input.address as string);
+    checkExplorerCancellation();
     return createSuccessResponse(result);
   } catch (error) {
     return handleError(error);
   }
 }
 
-async function handleGetNep17Transfers(input: Record<string, unknown>, neoService: NeoService): Promise<unknown> {
-  try {
-    validateAddress(input.address as string);
-    const fromTimestampMs = input.fromTimestampMs !== undefined ? validateInteger(input.fromTimestampMs as string | number) : undefined;
-    const toTimestampMs = input.toTimestampMs !== undefined ? validateInteger(input.toTimestampMs as string | number) : undefined;
+type TransferStandard = 'nep17' | 'nep11';
+type TransferWindow = { fromTimestampMs?: number; toTimestampMs?: number };
 
-    if (fromTimestampMs !== undefined && toTimestampMs !== undefined && fromTimestampMs > toTimestampMs) {
-      throw new ProtocolError(ProtocolErrorCode.InvalidParams, 'fromTimestampMs must be less than or equal to toTimestampMs.');
+// The activity summary and direct history tools read the same event stream.
+// Keep the exact RPC window (including omitted endpoints) in the sharing key.
+async function readTransfers(
+  service: NeoService, network: NeoNetwork, publicReads: object | undefined,
+  standard: TransferStandard, address: string, window: TransferWindow, observe?: (flight: object) => void,
+) {
+  const selected = service.getNetwork?.();
+  if (selected && selected !== network) throw new Error('Mismatched N3 transfer network');
+  const key = JSON.stringify(['transfers', network, address, standard,
+    window.fromTimestampMs, window.toTimestampMs, publicReads && service.getRpcUrls()]);
+  const flight = beginPublicRead<Nep17TransfersResponse | Nep11TransfersResponse>(
+    publicReads ?? service, key, () => standard === 'nep17'
+      ? service.getNep17Transfers(address, window)
+      : service.getNep11Transfers(address, window),
+  );
+  const history = await flight.result;
+  checkExplorerCancellation();
+  if (history?.address !== address || !Array.isArray(history.sent) || !Array.isArray(history.received)
+    || (history.chain != null && history.chain !== 'n3') || (history.network != null && history.network !== network)
+    || (history.standard != null && history.standard !== standard)) {
+    throw new Error('Mismatched N3 transfer response');
+  }
+  // Summaries only read these rows. Keep them on the same promise so
+  // followers start their header reads together, even on fast responses.
+  // Isolate each direct tool result before exposing it to a caller.
+  observe?.(flight);
+  const rows = !observe && flight.subscribers > 1 ? structuredClone(history) : history;
+  return { ...rows, chain: 'n3', network, standard };
+}
+
+async function handleGetTransfers(
+  input: Record<string, unknown>, service: NeoService, network: NeoNetwork,
+  publicReads: object | undefined, standard: TransferStandard,
+) {
+  const address = validateAddress(input.address as string);
+  const fromTimestampMs = input.fromTimestampMs !== undefined ? validateInteger(input.fromTimestampMs as string | number) : undefined;
+  const toTimestampMs = input.toTimestampMs !== undefined ? validateInteger(input.toTimestampMs as string | number) : undefined;
+  if (fromTimestampMs !== undefined && toTimestampMs !== undefined && fromTimestampMs > toTimestampMs) {
+    throw new ProtocolError(ProtocolErrorCode.InvalidParams, 'fromTimestampMs must be less than or equal to toTimestampMs.');
+  }
+  return createSuccessResponse(await readTransfers(service, network, publicReads, standard, address, {
+    ...(fromTimestampMs !== undefined ? { fromTimestampMs } : {}),
+    ...(toTimestampMs !== undefined ? { toTimestampMs } : {}),
+  }));
+}
+
+// Validate the shared result once. A missing amount is unknown, and
+// must never default to a unit or be used to infer the number of IDs.
+function checkNftInventory(data: Nep11BalancesResponse, address: string, network: NeoNetwork): void {
+  const scoped = (row: Record<string, unknown>) => !row.error
+    && (row.address == null || row.address === address) && (row.chain == null || row.chain === 'n3')
+    && (row.network == null || row.network === network) && (row.standard == null || row.standard === 'nep11');
+  const quantity = (value: unknown) => value == null ||
+    (typeof value === 'number' ? Number.isSafeInteger(value) && value >= 0
+      : typeof value === 'string' && /^(0|[1-9]\d{0,77})$/.test(value));
+  if (data?.address !== address || !Array.isArray(data.balance) || !scoped(data)) {
+    throw new Error('Mismatched N3 NFT inventory');
+  }
+  const contracts = new Set<string>();
+  for (const group of data.balance) {
+    const hash = typeof group?.assethash === 'string' ? group.assethash.toLowerCase() : '';
+    if (!/^0x[0-9a-f]{40}$/.test(hash) || contracts.has(hash) || !Array.isArray(group.tokens)
+      || !scoped(group) || !quantity(group.amount) || (group.tokenCount != null && group.tokenCount !== group.tokens.length)) {
+      throw new Error('Invalid N3 NFT collection');
     }
-
-    const result = await neoService.getNep17Transfers(input.address as string, {
-      ...(fromTimestampMs !== undefined ? { fromTimestampMs } : {}),
-      ...(toTimestampMs !== undefined ? { toTimestampMs } : {}),
-    });
-    return createSuccessResponse(result);
-  } catch (error) {
-    return handleError(error);
-  }
-}
-
-async function handleGetNep11Balances(input: Record<string, unknown>, neoService: NeoService): Promise<unknown> {
-  try {
-    validateAddress(input.address as string);
-    const result = await neoService.getNep11Balances(input.address as string);
-    return createSuccessResponse(result);
-  } catch (error) {
-    return handleError(error);
-  }
-}
-
-async function handleGetNep11Transfers(input: Record<string, unknown>, neoService: NeoService): Promise<unknown> {
-  try {
-    validateAddress(input.address as string);
-    const fromTimestampMs = input.fromTimestampMs !== undefined ? validateInteger(input.fromTimestampMs as string | number) : undefined;
-    const toTimestampMs = input.toTimestampMs !== undefined ? validateInteger(input.toTimestampMs as string | number) : undefined;
-
-    if (fromTimestampMs !== undefined && toTimestampMs !== undefined && fromTimestampMs > toTimestampMs) {
-      throw new ProtocolError(ProtocolErrorCode.InvalidParams, 'fromTimestampMs must be less than or equal to toTimestampMs.');
+    contracts.add(hash);
+    const ids = new Set<string>();
+    for (const item of group.tokens) {
+      const id = item?.tokenid;
+      const block = item?.lastupdatedblock;
+      if (typeof id !== 'string' || !id.trim() || id.length > 256 || /\p{Cc}/u.test(id) || ids.has(id)
+        || !scoped(item) || !quantity(item.amount)
+        || (block != null && (typeof block !== 'number' || !Number.isSafeInteger(block) || block < 0))) {
+        throw new Error('Invalid N3 NFT item');
+      }
+      ids.add(id);
     }
-
-    const result = await neoService.getNep11Transfers(input.address as string, {
-      ...(fromTimestampMs !== undefined ? { fromTimestampMs } : {}),
-      ...(toTimestampMs !== undefined ? { toTimestampMs } : {}),
-    });
-    return createSuccessResponse(result);
-  } catch (error) {
-    return handleError(error);
   }
 }
 
-async function handleGetBalance(input: Record<string, unknown>, neoService: NeoService): Promise<unknown> {
+async function handleGetBalance(
+  name: 'get_balance' | 'get_nep11_balances', input: Record<string, unknown>, neoService: NeoService, network: NeoNetwork, publicReads?: object,
+): Promise<unknown> {
   try {
-    validateAddress(input.address as string);
-    const balance = await neoService.getBalance(input.address as string); 
-    return createSuccessResponse({ ...balance });
+    const address = validateAddress(input.address as string);
+    const selected = neoService.getNetwork?.();
+    if (selected && selected !== network) throw new Error('Mismatched N3 balance network');
+    // An HTTP listener creates fresh services per request. Include the
+    // ordered RPC list in that case, and keep Base58 address case intact.
+    const key = JSON.stringify([name, network, address, publicReads && neoService.getRpcUrls()]);
+    if (name === 'get_nep11_balances') {
+      const inventory = await readOnce(publicReads ?? neoService, key, async () => {
+        const data = await neoService.getNep11Balances(address);
+        checkNftInventory(data, address, network);
+        return data;
+      }, true);
+      checkExplorerCancellation();
+      return createSuccessResponse({ ...inventory, chain: 'n3', network, standard: 'nep11' });
+    }
+    const balance = await readOnce(publicReads ?? neoService, key, () => neoService.getBalance(address), true);
+    checkExplorerCancellation();
+    if (balance.address !== address) throw new Error('Mismatched N3 balance address');
+    return createSuccessResponse({ ...balance, chain: 'n3', network });
   } catch (error) {
     return handleError(error);
   }
@@ -1064,7 +1149,7 @@ async function dispatchAnalyticalTool(name: string, input: Record<string, unknow
   }
 }
 
-export async function callTool(name: string, input: Record<string, unknown>, neoServices: Map<NeoNetwork, NeoService>, contractServices: Map<NeoNetwork, ContractService>, walletService?: WalletService): Promise<Record<string, unknown>> {
+export async function callTool(name: string, input: Record<string, unknown>, neoServices: Map<NeoNetwork, NeoService>, contractServices: Map<NeoNetwork, ContractService>, walletService?: WalletService, publicReads?: object): Promise<Record<string, unknown>> {
   chargeClientRateLimit(neoServices);
   if (name === 'create_wallet' || name === 'import_wallet') {
     return handleError(new ProtocolError(
@@ -1176,8 +1261,9 @@ export async function callTool(name: string, input: Record<string, unknown>, neo
 
   let neoService: NeoService | undefined;
   let contractService: ContractService | undefined;
+  let requestedNetwork: NeoNetwork | undefined;
   try {
-    const requestedNetwork = typeof input.network === 'string' && input.network.trim().length > 0
+    requestedNetwork = typeof input.network === 'string' && input.network.trim().length > 0
       ? validateNetwork(input.network as string)
       : undefined;
 
@@ -1199,11 +1285,17 @@ export async function callTool(name: string, input: Record<string, unknown>, neo
     return handleError(error);
   }
 
+  const network = requestedNetwork ?? (neoServices.has(NeoNetwork.MAINNET) ? NeoNetwork.MAINNET : NeoNetwork.TESTNET);
+
   // Account activity is aggregated from the NeoService RPC reads above. It is read-only and
   // never reaches the N3 indexer host.
   if (ACCOUNT_ACTIVITY_TOOLS.has(name)) {
     try {
-      return createSuccessResponse(await summarizeAccountActivity(input, neoService));
+      const result = await summarizeAccountActivity(
+        { ...input, network }, accountContext(neoService, network, publicReads),
+      );
+      checkExplorerCancellation();
+      return createSuccessResponse(result);
     } catch (error) {
       return handleError(error);
     }
@@ -1244,27 +1336,26 @@ export async function callTool(name: string, input: Record<string, unknown>, neo
       case 'get_blockchain_info':
         return await handleGetBlockchainInfo(input, neoService) as Record<string, unknown>;
       case 'get_block_count':
-        return await handleGetBlockCount(input, neoService) as Record<string, unknown>;
+        return await handleGetBlockCount(neoService, network, publicReads) as Record<string, unknown>;
       case 'get_block':
         return await handleGetBlock(input, neoService) as Record<string, unknown>;
       case 'get_transaction':
-        return await handleGetTransaction(input, neoService) as Record<string, unknown>;
+        return await handleGetTransaction(input, neoService, network, publicReads) as Record<string, unknown>;
       case 'get_application_log':
         return await handleGetApplicationLog(input, neoService) as Record<string, unknown>;
       case 'n3_node_get_transaction_status':
-        return await handleN3TransactionStatus(input, neoService) as Record<string, unknown>;
+        return await handleN3TransactionStatus(input, neoService, publicReads) as Record<string, unknown>;
       case 'wait_for_transaction':
         return await handleWaitForTransaction(input, neoService) as Record<string, unknown>;
-      case 'get_balance':
-        return await handleGetBalance(input, neoService) as Record<string, unknown>;
-      case 'get_unclaimed_gas':
-        return await handleGetUnclaimedGas(input, neoService) as Record<string, unknown>;
-      case 'get_nep17_transfers':
-        return await handleGetNep17Transfers(input, neoService) as Record<string, unknown>;
       case 'get_nep11_balances':
-        return await handleGetNep11Balances(input, neoService) as Record<string, unknown>;
+      case 'get_balance':
+        return await handleGetBalance(name, input, neoService, network, publicReads) as Record<string, unknown>;
+      case 'get_unclaimed_gas':
+        return await handleGetUnclaimedGas(input, neoService, network, publicReads) as Record<string, unknown>;
+      case 'get_nep17_transfers':
+        return await handleGetTransfers(input, neoService, network, publicReads, 'nep17') as Record<string, unknown>;
       case 'get_nep11_transfers':
-        return await handleGetNep11Transfers(input, neoService) as Record<string, unknown>;
+        return await handleGetTransfers(input, neoService, network, publicReads, 'nep11') as Record<string, unknown>;
       case 'invoke_contract':
         return await handleInvokeReadContract(input, neoService, contractService) as Record<string, unknown>;
       case 'estimate_transfer_fees':

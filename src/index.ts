@@ -146,7 +146,7 @@ export class NeoMcpServer {
     return this.createTextResponse(result);
   }
 
-  constructor() {
+  constructor(private readonly publicReads?: object) {
     logger.info('Initializing Neo MCP Server (Modern API)...');
 
     if (config.writes.enabled) {
@@ -397,6 +397,7 @@ export class NeoMcpServer {
         this.neoServices,
         this.contractServices,
         route.requiresWallet ? this.walletService : undefined,
+        this.publicReads,
       ),
       success: (result) => this.formatDelegatedToolResponse(result),
       failure: (error) => this.createErrorResponse(error),

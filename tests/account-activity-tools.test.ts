@@ -160,7 +160,9 @@ describe('summarize_account_activity — totals reach the caller unchanged', () 
   test('resolves decimals for the native tokens and leaves everything else unresolved', async () => {
     const summary = await call(makeSources());
     expect(assetRow(summary, GAS_SCRIPT_HASH).decimals).toBe(8);
-    expect(assetRow(summary, NEO_SCRIPT_HASH).decimals).toBe(8);
+    expect(assetRow(summary, NEO_SCRIPT_HASH)).toMatchObject({
+      decimals: 0, inDisplay: '200000000', outDisplay: '50000000', netDisplay: '150000000',
+    });
     expect(assetRow(summary, UNKNOWN_TOKEN_HASH).decimals).toBeNull();
     expect(assetRow(summary, UNKNOWN_TOKEN_HASH).decimalsSource).toBe('unresolved');
     expect('inDisplay' in assetRow(summary, UNKNOWN_TOKEN_HASH)).toBe(false);
@@ -227,6 +229,22 @@ describe('summarize_account_activity — a failed read is reported, never invent
     expect(claims.available).toBe(false);
     expect(claims.unclaimedGas).toBeNull();
     expect(claims.reason).toBe('gas_claims_unreadable');
+  });
+
+  test.each([{ address: CP_ONE, unclaimedGas: '1' }, 'NaN', 'undefined', '-1', '1e8'])(
+    'does not credit an invalid GAS observation %p', async value => {
+      const result = await call(makeSources({ getUnclaimedGas: jest.fn(async () => value) }));
+      expect(result.gasClaims).toMatchObject({ available: false, unclaimedGas: null });
+    },
+  );
+
+  test('a mismatched header cannot label the observed height with a different hash or time', async () => {
+    const result = await call(makeSources({
+      getBlock: jest.fn(async () => ({ index: DATA_THROUGH_BLOCK + 1, hash: DATA_THROUGH_HASH, time: DATA_THROUGH_TIME_MS })),
+    }));
+    expect(result.freshness).toMatchObject({
+      dataThroughBlock: DATA_THROUGH_BLOCK, dataThroughBlockHash: null, dataThroughBlockTimeMs: null,
+    });
   });
 
   test('a failing block-count read marks the data-through block unavailable', async () => {

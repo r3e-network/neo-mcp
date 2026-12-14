@@ -10,12 +10,16 @@
  */
 
 import { createSuccessResponse, handleError } from '../utils/error-handler';
-import { validateHash } from '../utils/validation';
+import { validateHash, validateNetwork } from '../utils/validation';
+import { checkExplorerCancellation } from '../contracts/explorer-read';
+import { readOnce } from './n3-public-read';
 
 /** Minimal surface this handler needs, so tests can supply a stub. */
 export interface N3StatusService {
   getTransaction(txid: string): Promise<unknown>;
-  getApplicationLog(txid: string): Promise<unknown>;
+  getNetwork?(): string;
+  getRpcUrls?(): readonly string[];
+  getApplicationLog(txid: string, options?: { enrichNotifications?: boolean }): Promise<unknown>;
   getBlockCount(): Promise<number>;
 }
 
@@ -73,14 +77,54 @@ function selectExecution(applicationLog: unknown): Record<string, unknown> {
 
 function assertIdentity(actual: unknown, expected: string): void {
   if (actual == null) return;
-  const normalize = (value: unknown) => String(value).toLowerCase().replace(/^0x/, '');
-  if (normalize(actual) !== normalize(expected)) throw new Error('Node returned a different transaction hash');
+  const normalize = (value: string) => value.toLowerCase().replace(/^0x/, '');
+  if (typeof actual !== 'string' || normalize(actual) !== normalize(expected)) {
+    throw new Error('Node returned a different transaction hash');
+  }
 }
 
-async function readHeight(service: N3StatusService, confirmations: number): Promise<number | null> {
+// Stateless HTTP requests have distinct service instances. Only share
+// within one listener and ordered RPC list; keep isolated services local.
+function transactionScope(service: N3StatusService, network: string, hash: string, publicReads?: object) {
+  const urls = publicReads && service.getRpcUrls?.();
+  return {
+    owner: publicReads && urls?.length ? publicReads : service,
+    key: JSON.stringify(['transaction', network, hash.toLowerCase(), urls]),
+  };
+}
+
+export function readPublicTransaction(
+  service: N3StatusService, network: string, hash: string, view: 'status' | 'detail',
+  scope = transactionScope(service, network, hash),
+) {
+  return readOnce(scope.owner, scope.key, () => service.getTransaction(hash), view === 'detail');
+}
+
+function checkedTransaction(value: unknown, hash: string, network: string) {
+  checkExplorerCancellation();
+  const tx = asRecord(value);
+  if (tx.hash == null && tx.txid == null) throw new Error('Node omitted the transaction hash');
+  assertIdentity(tx.hash, hash);
+  assertIdentity(tx.txid, hash);
+  if ((tx.network != null && tx.network !== network) || (tx.chain != null && tx.chain !== 'n3')) {
+    throw new Error('Mismatched N3 transaction network');
+  }
+  return tx;
+}
+
+export async function readTransactionDetail(
+  service: N3StatusService, network: string, hash: string, publicReads?: object,
+) {
+  const selected = service.getNetwork?.();
+  if (selected && selected !== network) throw new Error('Mismatched N3 transaction network');
+  const scope = transactionScope(service, network, hash, publicReads);
+  return checkedTransaction(await readPublicTransaction(service, network, hash, 'detail', scope), hash, network);
+}
+
+async function readHeight(service: N3StatusService, owner: object, lookup: string, confirmations: number): Promise<number | null> {
   if (!confirmations) return null;
   try {
-    const count = nonNegativeInteger(await service.getBlockCount());
+    const count = nonNegativeInteger(await readOnce(owner, lookup + '/tip/' + confirmations, () => service.getBlockCount()));
     return count !== null && count >= confirmations ? count - confirmations : null;
   } catch {
     return null;
@@ -90,16 +134,21 @@ async function readHeight(service: N3StatusService, confirmations: number): Prom
 export async function handleN3TransactionStatus(
   input: Record<string, unknown>,
   service: N3StatusService,
+  publicReads?: object,
 ): Promise<unknown> {
   try {
     const args = input ?? {};
     const hash = validateHash(String(args.hash ?? args.txid ?? ''));
-    const network = typeof args.network === 'string' ? args.network : 'mainnet';
+    const selected = service.getNetwork?.();
+    const network = validateNetwork(typeof args.network === 'string' ? args.network : selected);
+    if (selected && selected !== network) throw new Error('Mismatched N3 transaction network');
 
-    let transaction: Record<string, unknown>;
+    const scope = transactionScope(service, network, hash, publicReads);
+    let raw: unknown;
     try {
-      transaction = asRecord(await service.getTransaction(hash));
+      raw = await readPublicTransaction(service, network, hash, 'status', scope);
     } catch (error) {
+      checkExplorerCancellation();
       const message = errorMessageOf(error);
       if (!UNKNOWN_TRANSACTION_PATTERN.test(message)) {
         throw error;
@@ -119,11 +168,7 @@ export async function handleN3TransactionStatus(
       });
     }
 
-    if (transaction.hash == null && transaction.txid == null) {
-      throw new Error('Node omitted the transaction hash');
-    }
-    assertIdentity(transaction.hash, hash);
-    assertIdentity(transaction.txid, hash);
+    const transaction = checkedTransaction(raw, hash, network);
     const rawHash = transaction.blockhash ?? transaction.blockHash;
     const blockHash = rawHash == null ? null : validateHash(rawHash as string);
     const rawHeight = transaction.blockindex ?? transaction.blockIndex;
@@ -152,7 +197,8 @@ export async function handleN3TransactionStatus(
 
     // Prefer a height bound to the transaction. A separately sampled tip
     // can advance after the confirmation count was read.
-    const height = directHeight ?? readHeight(service, confirmations ?? 0);
+    const lookup = scope.key + '/' + (blockHash ?? directHeight ?? '');
+    const height = directHeight ?? readHeight(service, scope.owner, lookup, confirmations ?? 0);
 
     let vmState: string | null = null;
     let gasConsumed: string | null = null;
@@ -161,7 +207,8 @@ export async function handleN3TransactionStatus(
     let applicationLogError: string | undefined;
 
     try {
-      const log = asRecord(await service.getApplicationLog(hash));
+      const log = asRecord(await readOnce(scope.owner, lookup + '/log',
+        () => service.getApplicationLog(hash, { enrichNotifications: false })));
       assertIdentity(log.txid, hash);
       const execution = selectExecution(log);
       vmState = nonEmptyString(execution.vmstate) ?? nonEmptyString(execution.vmState);
@@ -176,6 +223,8 @@ export async function handleN3TransactionStatus(
       applicationLogError = 'Application log unavailable';
     }
 
+    const blockNumber = await height;
+    checkExplorerCancellation();
     return createSuccessResponse({
       chain: 'n3',
       network,
@@ -183,7 +232,7 @@ export async function handleN3TransactionStatus(
       status: 'confirmed' as N3TransactionStatus,
       succeeded,
       confirmations: confirmations || null,
-      blockNumber: await height,
+      blockNumber,
       blockHash,
       vmState,
       gasConsumed,
