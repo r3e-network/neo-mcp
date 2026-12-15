@@ -36,3 +36,17 @@ test('rejects legacy, wrongly attributed, incomplete and misanchored results', (
   }
   expect(() => read([row(1)])).toThrow();
 });
+
+test('transaction history keeps the SQL boundary on empty and populated pages', () => {
+  expect(read([row(2)], { indexed_through: 0 }).meta).toMatchObject({ indexed_through: 0 });
+  expect(read([], { indexed_through: -1, count: 0, next_cursor: undefined }).meta).toMatchObject({ indexed_through: -1 });
+  for (const indexed_through of [-1, -2, '0', null, 0.5, 0x100000000]) {
+    expect(() => read([row(2)], { indexed_through })).toThrow();
+  }
+  const data = [{ ...row(2), block_index: 10 }];
+  const page = { data, meta: { ...meta, next_cursor: undefined, indexed_through: 9 } };
+  expect(() => accountHistory(page, network, address, { limit: 1 })).toThrow();
+  for (const patch of [{ network: 'testnet' }, { degraded: true }, { evidence: { error: 'partial' } }]) {
+    expect(() => accountHistory({ data: [row(2)], meta, ...patch }, network, address, { limit: 1 })).toThrow();
+  }
+});

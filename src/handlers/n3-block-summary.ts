@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { fetchN3Index } from '../contracts/n3index-rest-client';
-import { checkExplorerCancellation } from '../contracts/explorer-read';
+import { checkExplorerCancellation, waitForExplorerRead } from '../contracts/explorer-read';
+import { beginPublicRead } from './n3-public-read';
 import { NeoService } from '../services/neo-service';
 import { isIndexerAvailable } from '../utils/indexer-availability';
 import { ValidationError } from '../utils/errors';
@@ -47,12 +48,34 @@ async function fromIndex(service: NeoService, ref: string | number): Promise<Hea
   return matches(block, ref) ? block : null;
 }
 
-async function fromNode(service: NeoService, ref: string | number): Promise<Header> {
-  checkExplorerCancellation();
-  const raw = await service.getBlock(ref);
+// Share just the pending public RPC, not the whole summary: each caller owns
+// its index deadline, canonical check, cancellation and requested projection.
+// Stateless HTTP requests share a listener only for the same ordered RPC set.
+export function blockRpc(service: NeoService, scope?: object) {
+  const network = service.getNetwork();
+  const urls = scope && service.getRpcUrls();
+  async function read<T>(method: string, ref: string | number, start: () => Promise<T>, expose: boolean) {
+    const key = JSON.stringify(['block', network, urls, method, typeof ref === 'string' ? ref.toLowerCase() : ref]);
+    const flight = beginPublicRead(scope ?? service, key, start);
+    const result = await waitForExplorerRead(flight.result);
+    checkExplorerCancellation();
+    // Summary parsing constructs fresh typed objects. Only the full tool
+    // exposes raw arrays and nested witnesses to downstream consumers.
+    return expose && flight.subscribers > 1 ? structuredClone(result) : result;
+  }
+  return {
+    network,
+    block: (ref: string | number, expose = false) => read('body', ref, () => service.getBlock(ref), expose),
+    state: (height: number, expose = false) => read('state', height, () => service.getStateRootValidation(height), expose),
+    hash: (height: number) => read('hash', height, () => service.getBlockHash(height), false),
+  };
+}
+
+async function fromNode(rpc: ReturnType<typeof blockRpc>, ref: string | number): Promise<Header> {
+  const raw = await rpc.block(ref);
   if (!Array.isArray(raw.tx) || !Array.isArray(raw.witnesses)
       || (raw.txcount != null && raw.txcount !== raw.tx.length)
-      || (raw.network != null && raw.network !== service.getNetwork())) {
+      || (raw.network != null && raw.network !== rpc.network)) {
     throw new ValidationError('Incomplete N3 block');
   }
   const block = header.parse({
@@ -66,22 +89,23 @@ async function fromNode(service: NeoService, ref: string | number): Promise<Head
 // This projection has no transaction, witness or script arrays. When the caller
 // needs a state root, compare the indexed hash with the node at that height
 // before combining the two sources. Never synthesize a zero count.
-export async function n3BlockSummary(service: NeoService, ref: string | number, includeRoot: boolean) {
+export async function n3BlockSummary(service: NeoService, ref: string | number, includeRoot: boolean, scope?: object) {
   if (typeof ref === 'number') uint.parse(ref);
   else digest.parse(ref);
   checkExplorerCancellation();
-  const network = service.getNetwork();
+  const rpc = blockRpc(service, scope);
+  const network = rpc.network;
   const useIndex = isIndexerAvailable();
   const read = async () => {
     const block = useIndex ? await fromIndex(service, ref).catch(() => null) : null;
-    return block ? { block, source: 'fura' } : { block: await fromNode(service, ref), source: 'rpc' };
+    return block ? { block, source: 'fura' } : { block: await fromNode(rpc, ref), source: 'rpc' };
   };
 
   async function roots(height: number, indexedBlock: boolean) {
     checkExplorerCancellation();
     const [raw, canonical] = await Promise.all([
-      service.getStateRootValidation(height),
-      indexedBlock ? service.getBlockHash(height).catch(() => null) : null,
+      rpc.state(height),
+      indexedBlock ? rpc.hash(height).catch(() => null) : null,
     ]);
     const result = state.parse(raw);
     if (result.network !== network || result.blockHeight !== height || result.root.index !== height
@@ -100,7 +124,7 @@ export async function n3BlockSummary(service: NeoService, ref: string | number, 
   const evidence = known ?? (includeRoot ? await roots(block.index, source === 'fura') : null);
   checkExplorerCancellation();
   if (evidence && source === 'fura' && evidence.canonical !== block.hash) {
-    block = await fromNode(service, ref);
+    block = await fromNode(rpc, ref);
     source = 'rpc';
   }
   if (evidence && (evidence.result.blockHeight !== block.index

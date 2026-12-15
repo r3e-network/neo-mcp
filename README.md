@@ -12,7 +12,7 @@
 
 The two HTTP servers are unrelated and configured separately. See [Remote MCP 2026 HTTP](#remote-mcp-2026-http) and [docs/remote-mcp-transport.md](./docs/remote-mcp-transport.md).
 
-Current version: `4.3.0-rc.27`. Node.js `>=22` is required. Version 4 speaks only
+Current version: `4.3.0-rc.28`. Node.js `>=22` is required. Version 4 speaks only
 MCP `2026-07-28`; clients using the removed initialization/session protocol are
 rejected rather than downgraded.
 
@@ -79,7 +79,9 @@ Use `list_skills` with a `query` to search verified skill descriptions, names, I
 
 For games, `get_app_capabilities` also returns `gameRuntime` when the verified release declares a recognized orientation or cloud sync setting. `orientation` may be `portrait`, `landscape` or `adaptive`. A boolean `cloudSync` records the publisher's setting. An absent field means unknown. Always check the actual save result before telling a player that progress is recoverable. These hints use the same manifest read and stay out of transaction drafts.
 
-If a release declaration cannot be verified, `get_app_capabilities` and `draft_app_intent` can return `app_release_unverified`. The optional `catalogEntry` contains public directory metadata for a preview. It does not establish runtime availability. Check that the returned ID matches the request and use the directory kind to choose a preview route. Do not infer a launch or a draft from this error.
+If a release declaration cannot be verified, `get_app_capabilities`, `draft_app_intent` and `list_skills` with an `appId` can return `app_release_unverified`. The optional `catalogEntry` contains public directory metadata for a preview. It does not establish runtime availability. Check that the returned ID matches the request and use the directory kind to choose a preview route. Do not infer a launch or a draft from this error.
+
+When the error includes a catalog entry, check `reason` and `retryable`. For `manifest_unavailable` or `manifest_rate_limited` (HTTP 429), offer a later `get_app_capabilities` check. Avoid automatic retry loops. For `manifest_not_found` (HTTP 404 or 410), missing or conflicting declarations, or `manifest_unverified`, wait for a corrected release or a publisher update. Keep the release blocked until verification succeeds.
 
 ## Quick Start
 
@@ -433,6 +435,19 @@ the node again.
 - Neo X only: `analyze_neox_transaction`, `analyze_neox_block`, `analyze_neox_address`, `analyze_neox_contract`, `analyze_neox_token`, `query_explorer_graphql`
 
 Use `get_transaction_status` to track inclusion and execution independently. A transaction can be `confirmed` and still have `succeeded: false` when N3 faults or Neo X reverts. Treat `succeeded: null` as unavailable, including for pending and unknown transactions. A missing chain tip may leave `confirmations` null. Check for explicit `true` or `false` before reporting execution to a user.
+
+For Neo N3, call `get_application_log` with a transaction `hash`, optional `network`
+and `summaryOnly: true` to inspect every execution in its original order.
+The `summary-v1` response gives each zero-based `executionIndex`, trigger,
+VM state, consumed GAS, exception and notification count. A missing notification
+array leaves both its count and the total unknown (`null`). The node still sends
+the full log to MCP. The summary skips transfer enrichment and omits stacks
+and notification bodies from the tool response. Omit `summaryOnly` for the full
+enriched transaction log. A missing or conflicting transaction identity prevents
+either view from being returned. Conflicting VM state aliases or a malformed
+trigger leave the execution state unknown in the summary and status. When a
+transaction read fails over, MCP checks the responding endpoint's N3 network
+before using its transaction, application log or block count.
 
 `call_contract` is strictly read-only: `invokefunction` on Neo N3, `eth_call` on Neo X. The `build_*` tools run the exact read-only simulation and return UNSIGNED transaction proposals for a wallet to review and sign; no default-surface tool holds a key, signs, or broadcasts. `build_vote` pins the native NEO contract, while `build_nns_operation` pins the network-correct NameService contract and operation arguments.
 

@@ -142,7 +142,7 @@ export class NeoService {
           allowInsecureRemote: options.allowInsecureRpc ?? config.allowInsecureRpc,
         });
       }
-      this.rpcClient = createRpcClient(rpcUrls, rpcTimeoutMs);
+      this.rpcClient = createRpcClient(rpcUrls, rpcTimeoutMs, fetch, NEO_NETWORK_MAGIC[network]);
       const executeRpc = this.rpcClient.execute.bind(this.rpcClient);
       this.fetchRpcVersion = () => executeRpc(
         new neonJs.rpc.Query({ method: 'getversion', params: [] })
@@ -259,12 +259,14 @@ export class NeoService {
   }
 
   /** Read only the header when a caller needs a height, hash and timestamp. */
-  async getBlockHeader(height: number): Promise<Record<string, unknown>> {
-    if (!Number.isSafeInteger(height) || height < 0 || height > 0xffffffff) {
+  async getBlockHeader(heightOrHash: number | string): Promise<Record<string, unknown>> {
+    if (typeof heightOrHash === 'string') {
+      if (!/^0x[0-9a-f]{64}$/i.test(heightOrHash)) throw new ValidationError('Invalid N3 block hash');
+    } else if (!Number.isSafeInteger(heightOrHash) || heightOrHash < 0 || heightOrHash > 0xffffffff) {
       throw new ValidationError('Invalid N3 block height');
     }
     return await this.withRpcDeadline(
-      () => this.rpcClient.getBlockHeader(height, 1)
+      () => this.rpcClient.getBlockHeader(heightOrHash, 1)
     ) as unknown as Record<string, unknown>;
   }
 
@@ -597,7 +599,8 @@ export class NeoService {
     };
   }
 
-  private enrichApplicationLog(applicationLog: Record<string, unknown>) {
+  /** Project an already fetched application log without changing the raw notifications. */
+  enrichApplicationLog(applicationLog: Record<string, unknown>) {
     if (!applicationLog || typeof applicationLog !== 'object' || !Array.isArray(applicationLog.executions)) {
       return applicationLog;
     }

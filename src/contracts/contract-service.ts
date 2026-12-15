@@ -19,7 +19,10 @@ import {
 } from '../utils/validation';
 import { ContractError, NetworkError, ValidationError } from '../utils/errors';
 import { logger } from '../utils/logger';
-import { createRpcClient, isDefinitiveRpcRejection, isUnsupportedRpcMethodError, toRpcUrlList } from '../utils/rpc-client';
+import { assertIndexerAvailable, isIndexerAvailable } from '../utils/indexer-availability';
+import { checkExplorerCancellation, waitForExplorerRead } from './explorer-read';
+import { readOnce } from '../handlers/n3-public-read';
+import { createRpcClient, isDefinitiveRpcRejection, isUnsupportedRpcMethodError, toRpcUrlList, withContractStateNetwork } from '../utils/rpc-client';
 import { RpcDeadlineError, SubmissionOutcomeUnknownError, withRpcDeadline } from '../utils/rpc-deadline';
 import { formatContractParameters } from '../utils/contract-params';
 import type { NeonAccount, NeonContractManifestJson, NeonRpcClient } from '../types/neon';
@@ -86,6 +89,7 @@ export class ContractService {
   private networkMagicRequest?: Promise<number>;
   private readonly maxTransactionFeeDatos: bigint;
   private readonly discoveredContractsByName = new Map<string, string>();
+  private readonly indexBaseUrl = config.n3index.baseUrl;
   private readonly n3indexClient: N3IndexClient | null;
   private readonly remotelyResolvedContractsByName = new Map<string, N3IndexResolvedContract>();
   private readonly rpcUrls: readonly string[];
@@ -119,7 +123,7 @@ export class ContractService {
     if (!Number.isSafeInteger(this.rpcTimeoutMs) || this.rpcTimeoutMs <= 0) {
       throw new NetworkError(`Invalid RPC timeout: ${this.rpcTimeoutMs}. Must be a positive integer.`);
     }
-    this.n3indexClient = config.n3index.enabled ? new N3IndexClient(config.n3index.baseUrl) : null;
+    this.n3indexClient = config.n3index.enabled ? new N3IndexClient(this.indexBaseUrl) : null;
     this.maxTransactionFeeDatos = parseGasAmountToDatos(
       options.maxTransactionFeeGas ?? config.maxTransactionFeeGas
     );
@@ -132,7 +136,7 @@ export class ContractService {
           allowInsecureRemote: options.allowInsecureRpc ?? config.allowInsecureRpc,
         });
       }
-      this.rpcClient = createRpcClient(rpcUrls, this.rpcTimeoutMs);
+      this.rpcClient = createRpcClient(rpcUrls, this.rpcTimeoutMs, fetch, NEO_NETWORK_MAGIC[network]);
       const executeRpc = this.rpcClient.execute.bind(this.rpcClient);
       this.fetchRpcVersion = () => executeRpc(
         new neonJs.rpc.Query({ method: 'getversion', params: [] })
@@ -283,7 +287,7 @@ export class ContractService {
     };
   }
 
-  private async resolveContractTargetAsync(contractReference: string): Promise<ResolvedContractTarget> {
+  private async resolveContractTargetAsync(contractReference: string, publicReads?: object): Promise<ResolvedContractTarget> {
     try {
       return this.resolveContractTarget(contractReference);
     } catch (error) {
@@ -301,12 +305,20 @@ export class ContractService {
         return this.buildRemoteTarget(reference, cachedRemote);
       }
 
-      const remoteMetadata = await this.n3indexClient.resolveByName(this.network, reference);
+      if (publicReads) assertIndexerAvailable('N3 indexer access');
+      const client = this.n3indexClient;
+      const resolve = () => client.resolveByName(this.network, reference);
+      const remoteMetadata = publicReads
+        ? await waitForExplorerRead(readOnce(publicReads,
+          JSON.stringify(['contract-name', this.indexBaseUrl, this.network, reference.toLowerCase()]), resolve))
+        : await resolve();
+      if (publicReads) checkExplorerCancellation();
       if (!remoteMetadata) {
         throw error;
       }
 
-      this.rememberRemoteContract(reference, remoteMetadata);
+      // Discovery callers only remember a name after matching on-chain evidence.
+      if (!publicReads) this.rememberRemoteContract(reference, remoteMetadata);
 
       return this.buildRemoteTarget(reference, remoteMetadata);
     }
@@ -625,57 +637,64 @@ export class ContractService {
     ) as Record<string, unknown>;
   }
 
-  async getContractStatus(contractReference: string): Promise<Record<string, unknown>> {
-    const target = await this.resolveContractTargetAsync(contractReference);
-    if (!target.remoteMetadata && this.n3indexClient) {
-      try {
-        const remoteMetadata = await this.n3indexClient.getContractByHash(this.network, target.scriptHash);
-        if (remoteMetadata) {
-          target.remoteMetadata = remoteMetadata;
-        }
-      } catch (error) {
-        logger.debug('N3Index hash enrichment failed', {
-          contractReference,
-          scriptHash: target.scriptHash,
-          error: error instanceof Error ? error.message : String(error),
-        });
-      }
-    }
-
+  // Public discovery only. Never pool the checks used to prepare an invocation.
+  private async readDeployment(scriptHash: string) {
+    let state: Record<string, unknown>;
     try {
-      const contractState = await this.getContractState(target.scriptHash);
-      const csStatusManifest = contractState?.manifest as Record<string, unknown> | undefined;
-      const csStatusManifestName = typeof csStatusManifest?.name === 'string' ? csStatusManifest.name.trim() : '';
-      const manifestName = csStatusManifestName
-        ? csStatusManifestName
-        : target.remoteMetadata?.displayName ?? target.remoteMetadata?.manifestName ?? target.knownContract?.name ?? target.address ?? target.scriptHash;
-      const operations = this.buildOperationSummary(target, contractState);
-
-      this.rememberDiscoveredContract(manifestName, target.scriptHash);
-
-      return {
-        reference: target.reference,
-        referenceType: target.source,
-        scriptHash: target.scriptHash,
-        address: target.address ?? tryGetAddressFromScriptHash(target.scriptHash) ?? undefined,
-        name: target.remoteMetadata?.displayName ?? target.knownContract?.name ?? manifestName,
-        manifestName,
-        symbol: target.remoteMetadata?.symbol ?? undefined,
-        logoUrl: target.remoteMetadata?.logoUrl ?? undefined,
-        description: target.knownContract?.description ?? `Neo N3 smart contract at ${target.scriptHash}`,
-        deployed: true,
-        status: 'deployed',
-        operationCount: operations.count,
-        operations: operations.operations,
-        network: this.network,
-        contractState,
-      };
+      state = await withContractStateNetwork(() => this.getContractState(scriptHash));
     } catch (error) {
-      if (!isMissingContractStateError(error)) {
+      // A rejection from the preceding getversion cannot establish absence.
+      if (this.networkMagic !== NEO_NETWORK_MAGIC[this.network] || !(error instanceof Error)
+        || !isDefinitiveRpcRejection(error) || isUnsupportedRpcMethodError(error)
+        || !/^(?:unknown (?:contract|entity|item)|contract not found|not deployed)\.?$/i.test(error.message.trim())) {
         throw error;
       }
+      return { missing: error.message };
+    }
 
-      const errorMessage = error instanceof Error ? error.message : String(error);
+    // An empty or unrelated result is inconclusive, not a deployment or a
+    // negative answer. In particular, never learn a manifest alias from it.
+    const aliases = ['hash', 'scriptHash', 'scripthash', 'script_hash', 'contractHash', 'contract_hash', 'contracthash'];
+    const ids = state && aliases.filter(key => Object.prototype.hasOwnProperty.call(state, key));
+    if (!ids?.length || ids.some(key => normalizeScriptHash(state[key] as string) !== scriptHash)
+      || (state.network !== undefined && state.network !== this.network)
+      || (state.chain !== undefined && state.chain !== 'n3')
+      || state.error != null || state.ok === false || state.success === false || state.deployed === false) {
+      throw new NetworkError('The node did not provide a matching N3 contract state.');
+    }
+    return { state };
+  }
+
+  private async contractMetadata(target: ResolvedContractTarget, owner: object) {
+    const client = this.n3indexClient;
+    if (target.remoteMetadata || !client || !isIndexerAvailable()) return target.remoteMetadata;
+    try {
+      const key = JSON.stringify(['contract-metadata', this.indexBaseUrl, this.network, target.scriptHash.toLowerCase()]);
+      return await readOnce(owner, key, () => client.getContractByHash(this.network, target.scriptHash)) ?? undefined;
+    } catch (error) {
+      logger.debug('N3Index hash enrichment failed', {
+        scriptHash: target.scriptHash,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return undefined;
+    }
+  }
+
+  async getContractStatus(contractReference: string, publicReads: object = this): Promise<Record<string, unknown>> {
+    checkExplorerCancellation();
+    const target = await this.resolveContractTargetAsync(contractReference, publicReads);
+    checkExplorerCancellation();
+    // Share only simultaneous upstream observations, never a caller's input,
+    // cancellation signal, error envelope or formatted response.
+    const hash = target.scriptHash.toLowerCase();
+    const key = JSON.stringify(['contract-state', this.network, hash, this.rpcUrls, this.rpcTimeoutMs]);
+    const [observation, metadata] = await waitForExplorerRead(Promise.all([
+      readOnce(publicReads, key, () => this.readDeployment(hash), true),
+      this.contractMetadata(target, publicReads),
+    ]));
+    checkExplorerCancellation();
+    target.remoteMetadata = metadata;
+    if (!observation.state) {
       return {
         reference: target.reference,
         referenceType: target.source,
@@ -690,13 +709,44 @@ export class ContractService {
         operationCount: target.knownContract ? Object.keys(target.knownContract.operations).length : 0,
         operations: target.knownContract?.operations ?? {},
         network: this.network,
-        error: errorMessage,
+        error: observation.missing,
       };
     }
+
+    const contractState = observation.state;
+    const csStatusManifest = contractState?.manifest as Record<string, unknown> | undefined;
+    const csStatusManifestName = typeof csStatusManifest?.name === 'string' ? csStatusManifest.name.trim() : '';
+    const manifestName = csStatusManifestName
+      ? csStatusManifestName
+      : target.remoteMetadata?.displayName ?? target.remoteMetadata?.manifestName ?? target.knownContract?.name ?? target.address ?? target.scriptHash;
+    const operations = this.buildOperationSummary(target, contractState);
+
+    if (metadata && (target.source === 'n3index_metadata' || target.source === 'n3index_contracts')) {
+      this.rememberRemoteContract(target.reference, metadata);
+    }
+    this.rememberDiscoveredContract(manifestName, target.scriptHash);
+
+    return {
+      reference: target.reference,
+      referenceType: target.source,
+      scriptHash: target.scriptHash,
+      address: target.address ?? tryGetAddressFromScriptHash(target.scriptHash) ?? undefined,
+      name: target.remoteMetadata?.displayName ?? target.knownContract?.name ?? manifestName,
+      manifestName,
+      symbol: target.remoteMetadata?.symbol ?? undefined,
+      logoUrl: target.remoteMetadata?.logoUrl ?? undefined,
+      description: target.knownContract?.description ?? `Neo N3 smart contract at ${target.scriptHash}`,
+      deployed: true,
+      status: 'deployed',
+      operationCount: operations.count,
+      operations: operations.operations,
+      network: this.network,
+      contractState,
+    };
   }
 
-  async getContractInfo(contractReference: string): Promise<Record<string, unknown>> {
-    const status = await this.getContractStatus(contractReference);
+  async getContractInfo(contractReference: string, publicReads: object = this): Promise<Record<string, unknown>> {
+    const status = await this.getContractStatus(contractReference, publicReads);
 
     return {
       name: status.name,

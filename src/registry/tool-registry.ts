@@ -564,6 +564,9 @@ const SPECS: PublicToolSpec[] = [
       + 'transaction hash.',
     inputSchema: {
       hash: z.string().describe('Transaction hash (0x + 64 hex)'),
+      summaryOnly: z.boolean().optional().describe(
+        'Return each execution’s trigger, VM state, consumed GAS, exception and notification count without stack or notification bodies. The node still supplies a full log.',
+      ),
       ...networkField,
     },
     chains: ['n3'],
@@ -571,7 +574,7 @@ const SPECS: PublicToolSpec[] = [
       n3: {
         internalName: 'get_application_log',
         requiresServices: true,
-        mapArgs: (args) => n3Args(rename(pick(args, ['hash', 'network']), 'hash', 'txid')),
+        mapArgs: (args) => n3Args(rename(pick(args, ['hash', 'network', 'summaryOnly']), 'hash', 'txid')),
       },
     },
   },
@@ -1587,12 +1590,13 @@ const SPECS: PublicToolSpec[] = [
     name: 'explorer_list_address_assets',
     description:
       'Indexed N3 NEP-17 raw balances by contract. Use meta.next_cursor as cursor without skip. '
+      + 'Restart on revision changes. Pages without a revision can drift. '
       + 'No total or NFT inventory. For current node balances use get_balance. '
       + 'Neo X returns ERC-20/ERC-721 holdings.',
     inputSchema: {
       ...chainField(CHAINS),
       address: z.string().describe(
-        'Neo N3 Base58 account address or Neo X 0x address',
+        'Neo N3 Base58 address or 0x script hash, or Neo X 0x address',
       ),
       ...cursorPageFields,
       ...networkField,
@@ -1616,6 +1620,7 @@ const SPECS: PublicToolSpec[] = [
     name: 'explorer_list_token_holders',
     description:
       'Indexed N3 holders by raw balance (NEP-17 units or distinct NEP-11 IDs). '
+      + 'Indexed GAS may differ from node balances. A page sum is not supply. '
       + 'Use meta.next_cursor as cursor without skip for the next live page. Total only on offset pages. '
       + 'Neo X lists ERC-20 holders.',
     inputSchema: {
@@ -1684,7 +1689,9 @@ const SPECS: PublicToolSpec[] = [
       endpoint: z.string().describe('Use list_candidates or get_candidate_by_address for N3 registration and votes at snapshot.blockIndex. Use list_candidate_voters for historical choices. For observed Neo N3 network + system fees use fee_snapshot with no params. Read p25_gas, p50_gas and p75_gas as historical amounts, not estimates.'),
       params: z.record(z.string(), z.unknown()).optional().describe(
         'Typed params for the chosen endpoint. Only that endpoint\'s declared keys are accepted; '
-        + 'Neo N3 pagination uses `offset` here (not `skip`).',
+        + 'Neo N3 pagination uses `offset` here (not `skip`). '
+        + 'N3 list_tokens: view=directory-v1, standard=nep17 or nep11, search by name, symbol or contract hash. '
+        + 'Null means unknown. Indexed NFT counts are not total supply.',
       ),
       ...networkField,
     },

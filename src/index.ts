@@ -103,12 +103,12 @@ export class NeoMcpServer {
   private servicesInitialized = false;
   private stdioHandle?: StdioServerHandle;
 
-  private createTextResponse(payload: unknown) {
+  private createTextResponse(payload: unknown, format: 'pretty' | 'compact' = 'pretty') {
     return {
       content: [
         {
           type: 'text' as const,
-          text: renderJsonText(payload),
+          text: renderJsonText(payload, format),
         },
       ],
     };
@@ -132,18 +132,17 @@ export class NeoMcpServer {
     };
   }
 
-  private formatDelegatedToolResponse(result: unknown) {
+  private formatDelegatedToolResponse(result: unknown, name: string) {
     if (result && typeof result === 'object' && 'error' in result) {
       const errorResult = result as { error: unknown };
       return this.createErrorResponse(errorResult.error);
     }
 
-    if (result && typeof result === 'object' && 'result' in result) {
-      const successResult = result as { result: unknown };
-      return this.createTextResponse(successResult.result);
-    }
-
-    return this.createTextResponse(result);
+    const payload = result && typeof result === 'object' && 'result' in result ? result.result : result;
+    // Pagination always includes an offset, even when the caller specified
+    // only a limit. Keep the legacy full catalog and unrelated tools intact.
+    const page = name === 'list_apps' && payload && typeof payload === 'object' && 'offset' in payload;
+    return this.createTextResponse(payload, page ? 'compact' : 'pretty');
   }
 
   constructor(private readonly publicReads?: object) {
@@ -399,7 +398,7 @@ export class NeoMcpServer {
         route.requiresWallet ? this.walletService : undefined,
         this.publicReads,
       ),
-      success: (result) => this.formatDelegatedToolResponse(result),
+      success: (result, name) => this.formatDelegatedToolResponse(result, name),
       failure: (error) => this.createErrorResponse(error),
     });
     for (const spec of listPublicTools()) {

@@ -144,9 +144,10 @@ const ENTRIES: Record<string, CatalogEntry> = {
   list_tokens: {
     pathTemplate: 'tokens',
     category: 'token',
-    summary: 'Token registry (NEP-17 / NEP-11), newest/most-active first.',
+    summary: 'Token registry, newest first. Use view=directory-v1 for exact contract lookup or name/symbol search with nullable counts and supply. In legacy results ignore supply unless total_supply_known.',
     queryParams: {
       ...pagination(),
+      view: { type: 'string', values: ['directory-v1'] },
       standard: { type: 'string', values: ['nep17', 'nep11'] },
       search: { type: 'string' },
     },
@@ -327,7 +328,7 @@ const ENTRIES: Record<string, CatalogEntry> = {
     pathTemplate: 'accounts/{address}/balances',
     pathParam: ADDRESS_PARAM,
     category: 'address',
-    summary: 'Indexed N3 NEP-17 raw balances. Continue using next_cursor as cursor without offset.',
+    summary: 'Indexed N3 NEP-17 raw balances by Base58 address or 0x script hash. Continue using next_cursor as cursor without offset. Restart on revision changes. Legacy pages without a revision have no consistency guarantee.',
     queryParams: { ...pagination(), cursor: { type: 'rankCursor' }, view: { type: 'string', values: ['assets-v1'] } },
   },
   list_address_transactions: {

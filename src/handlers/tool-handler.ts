@@ -23,7 +23,7 @@ import {
 } from '../utils/validation';
 import { handleError, createSuccessResponse } from '../utils/error-handler';
 import { chargeClientRateLimit } from '../utils/client-rate-limit';
-import { n3BlockSummary } from './n3-block-summary';
+import { blockRpc, n3BlockSummary } from './n3-block-summary';
 import { assertIndexerAvailable } from '../utils/indexer-availability';
 import { callIndexerRpc } from '../contracts/indexer-rpc-client';
 import { assertAllowedEndpoint, buildEndpointRequest } from '../indexer/blockscout-query-guard';
@@ -34,13 +34,16 @@ import { fetchN3Index } from '../contracts/n3index-rest-client';
 import { assertAllowedN3Endpoint, buildN3EndpointRequest } from '../indexer/n3-rest-guard';
 import { postBlockscoutGraphql } from '../contracts/blockscout-graphql-client';
 import { n3UsdDirectory } from './n3-usd-directory';
+import { n3TokenDirectory } from './n3-token-directory';
 import { ValidationError } from '../utils/errors';
 import { checkAccountEvents, eventBoundary } from '../indexer/account-events';
+import { indexedTransaction } from '../indexer/indexed-transaction';
+import { contractHistory } from '../indexer/contract-history';
 import { accountHistory, historyBoundary } from '../indexer/account-history';
 import { accountSnapshot } from '../indexer/account-snapshot';
 import { tryGetAddressFromScriptHash } from '../metadata/known-accounts';
 import { nftItemSnapshot } from '../indexer/nft-item';
-import { checkRankedPage } from '../indexer/ranked-page';
+import { accountAssetPage, assetBoundary, checkRankedPage } from '../indexer/ranked-page';
 import { candidatePage } from '../indexer/candidate-page';
 import { observedFees } from '../indexer/fee-snapshot';
 import {
@@ -50,7 +53,7 @@ import {
   dispatchNeoxProposalTool,
 } from './proposal-tools';
 import { NEOX_NODE_TOOLS, dispatchNeoxNodeTool } from './neox-node-tools';
-import { handleN3TransactionStatus, readTransactionDetail } from './n3-transaction-status';
+import { handleN3TransactionStatus, readApplicationLogDetail, readTransactionDetail } from './n3-transaction-status';
 import { beginPublicRead, readOnce } from './n3-public-read';
 import { isUnsupportedRpcMethodError } from '../utils/rpc-client';
 import type { Nep17TransfersResponse, Nep11TransfersResponse, Nep11BalancesResponse } from '../types/neo';
@@ -162,7 +165,9 @@ function addBlockTimeIso(block: Record<string, unknown>): Record<string, unknown
   };
 }
 
-async function handleGetBlock(input: Record<string, unknown>, neoService: NeoService): Promise<unknown> {
+async function handleGetBlock(
+  input: Record<string, unknown>, neoService: NeoService, network: NeoNetwork, scope?: object,
+): Promise<unknown> {
   try {
     let blockReference: string | number;
     if (typeof input.hashOrHeight === 'string') {
@@ -177,10 +182,12 @@ async function handleGetBlock(input: Record<string, unknown>, neoService: NeoSer
         throw new ProtocolError(ProtocolErrorCode.InvalidParams, key + ' must be a boolean');
       }
     }
+    if (neoService.getNetwork() !== network) throw new ValidationError('Mismatched N3 block network');
     if (input.summaryOnly === true) {
-      return createSuccessResponse(await n3BlockSummary(neoService, blockReference, input.includeStateRoot === true));
+      return createSuccessResponse(await n3BlockSummary(neoService, blockReference, input.includeStateRoot === true, scope));
     }
-    const block = addBlockTimeIso(await neoService.getBlock(blockReference));
+    const rpc = blockRpc(neoService, scope);
+    const block = addBlockTimeIso(await rpc.block(blockReference, true));
     if (input.includeStateRoot !== true) return createSuccessResponse(block);
 
     const returnedIndex = block.index;
@@ -197,7 +204,7 @@ async function handleGetBlock(input: Record<string, unknown>, neoService: NeoSer
     const blockHeight = typeof blockReference === 'number'
       ? blockReference
       : validateInteger(returnedIndex as string | number);
-    const stateRootValidation = await neoService.getStateRootValidation(blockHeight);
+    const stateRootValidation = await rpc.state(blockHeight, true);
     return createSuccessResponse({
       ...block,
       stateRootValidation,
@@ -220,11 +227,17 @@ async function handleGetTransaction(
 }
 
 
-async function handleGetApplicationLog(input: Record<string, unknown>, neoService: NeoService): Promise<unknown> {
+async function handleGetApplicationLog(
+  input: Record<string, unknown>, neoService: NeoService, network: NeoNetwork, publicReads?: object,
+): Promise<unknown> {
   try {
-    validateHash(input.txid as string);
-    const applicationLog = await neoService.getApplicationLog(input.txid as string);
-    return createSuccessResponse(applicationLog);
+    const hash = validateHash(input.txid as string);
+    if (input.summaryOnly !== undefined && typeof input.summaryOnly !== 'boolean') {
+      throw new ProtocolError(ProtocolErrorCode.InvalidParams, 'summaryOnly must be a boolean');
+    }
+    return createSuccessResponse(await readApplicationLogDetail(
+      neoService, network, hash, input.summaryOnly === true, publicReads,
+    ));
   } catch (error) {
     return handleError(error);
   }
@@ -500,24 +513,6 @@ async function handleListFamousContracts(input: Record<string, unknown>, contrac
   }
 }
 
-async function handleGetContractInfo(input: Record<string, unknown>, contractService: ContractService): Promise<unknown> {
-  try {
-    const contractReference = resolveContractReference(input);
-    return await contractService.getContractInfo(contractReference);
-  } catch (error) {
-    return handleError(error);
-  }
-}
-
-async function handleGetContractStatus(input: Record<string, unknown>, contractService: ContractService): Promise<unknown> {
-  try {
-    const contractReference = resolveContractReference(input);
-    return createSuccessResponse(await contractService.getContractStatus(contractReference));
-  } catch (error) {
-    return handleError(error);
-  }
-}
-
 // --- Analytical indexer (n3index REST) read tools ---
 //
 // The DEPLOYED n3index indexer (api.n3index.dev) is a REST API returning { data, meta }
@@ -553,10 +548,12 @@ async function dispatchN3RestEndpoint(
     assertIndexerAvailable(endpoint);
     const network = resolveIndexerNetwork(input);
     const desc = assertAllowedN3Endpoint(endpoint);
+    if (endpoint === 'get_transaction') return createSuccessResponse(await indexedTransaction(network, desc, params));
     const snapshot = endpoint === 'get_address_summary';
     const history = endpoint === 'list_address_transactions';
     const events = endpoint === 'list_address_transfers';
-    if ((snapshot || history || events) && typeof params.address === 'string' && /^0x[0-9a-f]{40}$/i.test(params.address)) {
+    const assets = endpoint === 'list_address_balances';
+    if ((snapshot || history || events || assets) && typeof params.address === 'string' && /^0x[0-9a-f]{40}$/i.test(params.address)) {
       params = { ...params, address: tryGetAddressFromScriptHash(params.address) };
     }
     const { path, params: query } = buildN3EndpointRequest(desc, params);
@@ -571,16 +568,20 @@ async function dispatchN3RestEndpoint(
       if (query.cursor) eventBoundary(network, String(params.address), String(query.standard ?? 'all'), query.cursor);
     }
     if (snapshot) query.view = 'activity-v1';
-    if (endpoint === 'list_address_balances') {
+    if (assets) {
       query.view = 'assets-v1';
       query.limit ??= 20;
+      // A pre-upgrade cursor continues in its original, unguarded mode.
+      if (!query.cursor || assetBoundary(network, String(params.address), query.cursor).revision) {
+        query.snapshot = '1';
+      }
     }
     if (endpoint === 'list_token_holders') query.view = 'ranks-v1';
     const result = await fetchN3Index(network, path, query);
-    if (events) checkAccountEvents(result, network, String(params.address), query);
+    if (events) return createSuccessResponse(checkAccountEvents(result, network, String(params.address), query));
     if (history) return createSuccessResponse(accountHistory(result, network, String(params.address), query));
     if (snapshot) return createSuccessResponse(accountSnapshot(result, network, String(params.address)));
-    if (endpoint === 'list_address_balances') checkRankedPage(result, network, String(params.address), query);
+    if (assets) return createSuccessResponse(accountAssetPage(result, network, String(params.address), query));
     if (endpoint === 'list_token_holders') checkRankedPage(result, network, String(params.hash).trim(), query);
     return createSuccessResponse(result);
   } catch (error) {
@@ -703,12 +704,31 @@ async function handleQueryIndexer(input: Record<string, unknown>): Promise<unkno
     const source = (input.params && typeof input.params === 'object' && !Array.isArray(input.params))
       ? (input.params as Record<string, unknown>)
       : flat;
-    if (input.method === 'get_address_summary' || input.method === 'list_address_transactions' ||
+    if (source.network !== undefined &&
+        (typeof source.network !== 'string' || source.network.trim().toLowerCase() !== network)) {
+      throw new ValidationError('Set the N3 network at the top level. A nested network must match it.');
+    }
+    if (input.method === 'list_contract_calls' || input.method === 'list_contract_events' ||
+        input.method === 'list_contract_notifications') {
+      return createSuccessResponse(await contractHistory(network, desc, source));
+    }
+    if (input.method === 'get_transaction' || input.method === 'get_address_summary' || input.method === 'list_address_transactions' ||
         input.method === 'list_address_transfers' || input.method === 'list_token_holders' || input.method === 'list_address_balances') {
       return dispatchN3RestEndpoint(input, input.method, source);
     }
     const daily = input.method === 'analytics_daily';
     const { path, params } = buildN3EndpointRequest(desc, daily ? dailyParams(source) : source);
+    if (path === 'tokens' && params.view === 'directory-v1') {
+      // Do not silently substitute a different page at the catalog limits.
+      if (params.limit === 0 || Number(source.limit) > 100 || Number(source.offset) > 10000) {
+        throw new ValidationError('Use a token directory limit of 1..100 and offset of 0..10000');
+      }
+      const page = await n3TokenDirectory(network, params);
+      return createSuccessResponse({
+        ...page,
+        data: page.data.map(row => ({ ...row, decimals: row.decimals_known ? row.decimals : null })),
+      });
+    }
     if (input.method === 'get_nft_item') {
       const result = await fetchN3Index(network, path, { ...params, limit: 1 });
       return createSuccessResponse(nftItemSnapshot(result, network, String(source.hash), String(params.token_id_raw)));
@@ -718,6 +738,17 @@ async function handleQueryIndexer(input: Record<string, unknown>): Promise<unkno
       return createSuccessResponse(observedFees(sample, network));
     }
     const result = await fetchN3Index(network, path, params);
+    // The full compatibility view gives NEP11 precedence on dual-standard
+    // contracts. Refuse a contradictory page rather than silently switching
+    // standards or dropping rows from the requested window.
+    if (path === 'tokens' && params.standard != null) {
+      const page = recordOf(result);
+      const standard = String(params.standard).toUpperCase();
+      if (!Array.isArray(page?.data) || page.data.some(row =>
+        row?.standard !== standard || row.network !== network)) {
+        throw new ValidationError('Unconfirmed full token page. Use list_tokens with view=directory-v1.');
+      }
+    }
     if (input.method === 'get_token' && params.standard != null) {
       const { data, evidence } = (result ?? {}) as { data?: Record<string, unknown>; evidence?: Record<string, unknown> };
       const hash = '0x' + String(source.hash).trim().toLowerCase().replace(/^0x/, '');
@@ -1338,11 +1369,11 @@ export async function callTool(name: string, input: Record<string, unknown>, neo
       case 'get_block_count':
         return await handleGetBlockCount(neoService, network, publicReads) as Record<string, unknown>;
       case 'get_block':
-        return await handleGetBlock(input, neoService) as Record<string, unknown>;
+        return await handleGetBlock(input, neoService, network, publicReads) as Record<string, unknown>;
       case 'get_transaction':
         return await handleGetTransaction(input, neoService, network, publicReads) as Record<string, unknown>;
       case 'get_application_log':
-        return await handleGetApplicationLog(input, neoService) as Record<string, unknown>;
+        return await handleGetApplicationLog(input, neoService, network, publicReads) as Record<string, unknown>;
       case 'n3_node_get_transaction_status':
         return await handleN3TransactionStatus(input, neoService, publicReads) as Record<string, unknown>;
       case 'wait_for_transaction':
@@ -1365,9 +1396,16 @@ export async function callTool(name: string, input: Record<string, unknown>, neo
       case 'list_famous_contracts':
         return await handleListFamousContracts(input, contractService) as Record<string, unknown>;
       case 'get_contract_info':
-        return await handleGetContractInfo(input, contractService) as Record<string, unknown>;
-      case 'get_contract_status':
-        return await handleGetContractStatus(input, contractService) as Record<string, unknown>;
+      case 'get_contract_status': {
+        if (contractService.getNetwork && contractService.getNetwork() !== network) {
+          throw new ValidationError('Contract service does not match the requested network');
+        }
+        const reference = resolveContractReference(input);
+        // Preserve the one-argument service API for standalone dispatchers.
+        const args: [string, object?] = publicReads ? [reference, publicReads] : [reference];
+        if (name === 'get_contract_info') return await contractService.getContractInfo(...args);
+        return createSuccessResponse(await contractService.getContractStatus(...args)) as Record<string, unknown>;
+      }
       default:
         throw new ProtocolError(ProtocolErrorCode.InvalidParams, `Tool ${name} not found or requires network parameter.`);
     }

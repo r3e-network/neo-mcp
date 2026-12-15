@@ -4,7 +4,7 @@ import { resolveRoute, ToolRoute } from '../registry/tool-registry';
 export interface PublicToolRuntime<Result> {
   initializeServices(): Promise<void>;
   invoke(route: ToolRoute): Promise<unknown>;
-  success(result: unknown): Result;
+  success(result: unknown, name: string): Result;
   failure(error: unknown): Result;
 }
 
@@ -14,7 +14,7 @@ export function createPublicToolDispatcher<Result>(runtime: PublicToolRuntime<Re
     try {
       const route = resolveRoute(name, args ?? {});
       if (route.requiresServices) await runtime.initializeServices();
-      return runtime.success(await runtime.invoke(route));
+      return runtime.success(await runtime.invoke(route), name);
     } catch (error: unknown) {
       return runtime.failure(error);
     }

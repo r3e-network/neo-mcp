@@ -58,6 +58,32 @@ describe('callTool analytical dispatch', () => {
     }
   });
 
+  describe('indexed account boundary', () => {
+    const data = { ...snapshot.data, indexed_through: 20 };
+    const evidence = { network: 'mainnet', indexed_tip_block: 20, as_of_block: 20, fresh: true };
+    const read = (body: object) => {
+      global.fetch = jest.fn().mockResolvedValue(jsonResponse(body));
+      return callTool('n3_get_address', { address: VALID_N3_ADDRESS }, emptyNeoServices, emptyContractServices);
+    };
+
+    test.each([
+      { data, degraded: true }, { data, network: 'testnet' }, { data, error: 'unavailable' },
+      { data: { ...data, degraded: true } }, { data, evidence: { ...evidence, error: 'partial' } },
+      ...[19, -1, '20', null, 20.5, 0x100000000].map(indexed_through => ({ data: { ...data, indexed_through } })),
+    ])('refuses a contradictory summary %#', async body => {
+      expect((await read(body)).error).toBeDefined();
+    });
+
+    test('retains the query boundary but never renews it with unrelated evidence', async () => {
+      expect((await read({ data, evidence })).result).toEqual({ data, evidence });
+      for (const patch of [{ indexed_tip_block: 22 }, { indexed_tip_block: 19 }, { network: null },
+        { freshness_seconds: -1 }, { lag_blocks: -1 }, { data_source: 'unavailable' }]) {
+        const out = await read({ data, evidence: { ...evidence, ...patch } });
+        expect(out.result).toMatchObject({ data, evidence: { fresh: null } });
+      }
+    });
+  });
+
   test('routes n3_get_address to the n3index REST API with a validated base58 address', async () => {
     const fetchMock = jest.fn().mockResolvedValue(
       jsonResponse(snapshot),
@@ -214,6 +240,50 @@ describe('callTool analytical dispatch', () => {
       });
       expect(fetchMock).toHaveBeenCalledTimes(1);
       expect(fetchMock.mock.calls[0][0]).toBe('https://api.n3index.dev/testnet/transactions?view=fees');
+    });
+    test('distinguishes the fee sample height, committed tip and independently observed evidence', async () => {
+      const evidence = { network: 'testnet', indexed_tip_block: 56, fresh: true };
+      global.fetch = jest.fn().mockResolvedValue(jsonResponse({ data: { ...data, indexed_through: 57 }, evidence }));
+      expect((await get()).result).toMatchObject({
+        data: { block_index: 55, indexed_through: 57 }, evidence,
+      });
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+    });
+    test.each([
+      { indexed_tip_block: -1, fresh: false, lag_blocks: -1 },
+      { indexed_tip_block: 56, fresh: true, freshness_seconds: -1 },
+      { indexed_tip_block: 56, fresh: false, lag_blocks: -1 },
+      { indexed_tip_block: 56, fresh: true, data_source: 'unavailable' },
+      { indexed_tip_block: 57, fresh: true },
+    ])('does not certify a fee window with unrelated or unknown evidence %j', async patch => {
+      global.fetch = jest.fn().mockResolvedValue(jsonResponse({
+        data: { ...data, indexed_through: 56 }, evidence: { network: 'testnet', ...patch },
+      }));
+      expect((await get()).result).toMatchObject({ data: { p50: '480000' }, evidence: { fresh: null } });
+    });
+    test('does not certify a legacy sample above the observed tip', async () => {
+      global.fetch = jest.fn().mockResolvedValue(jsonResponse({
+        data, evidence: { network: 'testnet', indexed_tip_block: 54, fresh: true },
+      }));
+      expect((await get()).result).toMatchObject({ data: { block_index: 55 }, evidence: { fresh: null } });
+    });
+    test('represents an unindexed network without inventing an observation', async () => {
+      global.fetch = jest.fn().mockResolvedValue(jsonResponse({
+        data: { ...data, window_count: 0, sample_count: 0, block_index: null, indexed_through: -1,
+          p25: null, p50: null, p75: null },
+        evidence: { network: 'testnet', indexed_tip_block: -1, fresh: false },
+      }));
+      expect((await get()).result).toMatchObject({
+        data: { indexed_through: -1, p50_gas: null }, evidence: { fresh: null, indexed_tip_block: null },
+      });
+    });
+    test.each([
+      { data, degraded: true }, { data, error: 'partial' }, { data, evidence: { degraded: true } },
+      ...[54, 55.5, -1, null, '55', Number.MAX_SAFE_INTEGER + 1]
+        .map(indexed_through => ({ data: { ...data, indexed_through } })),
+    ])('rejects degraded or uncommitted fee samples %j', async body => {
+      global.fetch = jest.fn().mockResolvedValue(jsonResponse(body));
+      expect((await get()).result).toBeUndefined();
     });
     test('represents empty samples without manufacturing a median', async () => {
       global.fetch = jest.fn().mockResolvedValue(jsonResponse({ data: { ...data, sample_count: 0,

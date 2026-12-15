@@ -11,6 +11,8 @@
  * The service is a stub: no sockets, no timers, deterministic by construction.
  */
 
+import { getEventListeners } from 'node:events';
+import { setImmediate as nextTurn } from 'node:timers/promises';
 import { withExplorerSignal } from '../src/contracts/explorer-read';
 import { handleN3TransactionStatus, readTransactionDetail } from '../src/handlers/n3-transaction-status';
 
@@ -226,6 +228,10 @@ describe('transaction execution evidence', () => {
     [[{ trigger: 'Verification', vmstate: 'HALT' }], null],
     [[{ vmstate: 'NONE' }], null],
     [[{ vmstate: 'HALT, BREAK' }], true],
+    [[{ trigger: ' APPLICATION ', vmstate: 'HALT, BREAK', vmState: 'break, halt' }], true],
+    [[{ vmstate: 'HALT, FAULT' }], null],
+    [[{ vmstate: 'HALT, unknown' }], null],
+    [[{ trigger: 'Application', vmstate: 'HALT' }, { trigger: 'application', vmstate: 'FAULT' }], null],
   ] as const)('uses application evidence for %j', async (executions, expected) => {
     const { service } = serviceStub({ transaction, applicationLog: { executions } });
     expect(resultOf(await handleN3TransactionStatus({ hash: HASH }, service)).succeeded).toBe(expected);
@@ -383,6 +389,40 @@ describe('concurrent public N3 status reads', () => {
     expect(calls.getTransaction).toHaveLength(3);
     expect(calls.getApplicationLog).toHaveLength(2);
   });
+
+  it.each(['transaction', 'detail', 'log', 'tip', 'log+tip'])(
+    'stops waiting for a shared %s without waiting for the underlying RPC', async stage => {
+      let release!: () => void;
+      const gate = new Promise<void>(resolve => { release = resolve; });
+      const calls: string[] = [];
+      const load = async <T>(name: string, reply: T) => {
+        calls.push(name);
+        if (stage.includes(name) || (stage === 'detail' && name === 'transaction')) await gate;
+        return reply;
+      };
+      const service = {
+        getTransaction: () => load('transaction', options.transaction),
+        getApplicationLog: () => load('log', options.applicationLog),
+        getBlockCount: () => load('tip', options.blockCount),
+      };
+      const first = new AbortController();
+      const second = new AbortController();
+      const read = () => handleN3TransactionStatus({ hash: HASH }, service);
+      const leaving = withExplorerSignal(first.signal, () => stage === 'detail'
+        ? readTransactionDetail(service, 'mainnet', HASH).catch(error => ({ error })) : read());
+      const staying = withExplorerSignal(second.signal, read);
+      await nextTurn();
+      const pending = ['transaction', 'detail'].includes(stage) ? ['transaction'] : ['transaction', 'tip', 'log'];
+      expect(calls).toEqual(pending);
+      first.abort();
+      const early = await Promise.race([leaving, nextTurn('still waiting')]);
+      release();
+      expect(early).toMatchObject({ error: expect.anything() });
+      expect(resultOf(await staying)).toMatchObject({ status: 'confirmed', blockNumber: 97, succeeded: false });
+      expect(calls).toEqual(['transaction', 'tip', 'log']);
+      for (const caller of [first, second]) expect(getEventListeners(caller.signal, 'abort')).toHaveLength(0);
+    },
+  );
 
   it('does not start follow-up reads for a canceled lookup, or cancel another reader', async () => {
     for (const shared of [false, true]) {

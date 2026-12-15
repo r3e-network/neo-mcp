@@ -131,6 +131,18 @@ function releaseSegments(raw: string): { slug: string; version: string; digest: 
   return dated ? { slug: parts[1], version: parts[2], digest: parts[3] } : { slug: parts[0], version: parts[1], digest: parts[2] };
 }
 
+// Keep the publication intact for its digest and the original order for
+// default network selection. Only duplicates require a new array on the
+// validated path. The first repeated label occurs within NETWORKS.size + 1.
+function catalogNetworks(row: AppRecord): string[] {
+  const valid = (value: unknown): value is string => typeof value === 'string' && NETWORKS.has(value);
+  const declared = row.supported_networks;
+  if (declared === undefined) return [...new Set(list(row.supportedNetworks).filter(valid))];
+  if (!Array.isArray(declared) || !declared.every(valid)) return fail('catalog_networks_invalid');
+  return declared.some((value, index) => declared.indexOf(value) !== index)
+    ? [...new Set(declared)] : declared;
+}
+
 function validateCatalogRow(raw: unknown, kind: CatalogKind): AppRecord {
   const row = obj(raw);
   const rawAppId = String(row.appId ?? row.app_id ?? row.id ?? '').trim();
@@ -142,15 +154,17 @@ function validateCatalogRow(raw: unknown, kind: CatalogKind): AppRecord {
   const status = str(row.status, 32).toLowerCase() || 'active';
   const archived = kind === 'miniapps' && [appId, str(row.slug, 120)].some(id =>
     ARCHIVED_APPS.has(id.toLowerCase().replace(/^miniapp-/, '')));
+  // Normalize once per active catalog revision, never per page or per failed preview.
+  const releaseSha256 = typeof row.release_sha256 === 'string' ? str(row.release_sha256, 80).toLowerCase() : undefined;
   const withdrawn = kind === 'miniapps' && WITHDRAWN_RELEASES.has(
-    `${appId}@${str(row.version, 80)}#${str(row.release_sha256, 80).toLowerCase()}`,
+    `${appId}@${str(row.version, 80)}#${releaseSha256 ?? ''}`,
   );
   if (archived || withdrawn || ['disabled', 'delisted', 'retired', 'blocked', 'pending'].includes(status)) return { ...row, __appId: appId, __kind: kind, __disabled: true };
   if (status !== 'active') return fail('catalog_status_invalid');
   const version = str(row.version, 80);
   if (version && !/^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$/.test(version)) return fail('catalog_version_invalid');
-  if (row.release_sha256 !== undefined && !SHA256.test(str(row.release_sha256, 80))) return fail('catalog_release_digest_invalid');
-  if (row.supported_networks !== undefined && (!Array.isArray(row.supported_networks) || row.supported_networks.some((network) => typeof network !== 'string' || !NETWORKS.has(network)))) return fail('catalog_networks_invalid');
+  if (row.release_sha256 !== undefined && !SHA256.test(releaseSha256 ?? '')) return fail('catalog_release_digest_invalid');
+  const networks = catalogNetworks(row);
   const manifestUrl = assertReleaseUrl(row.manifest_url, kind, 'manifest');
   const entryUrl = assertReleaseUrl(row.entry_url, kind, 'entry');
   if (manifestUrl && entryUrl) {
@@ -163,9 +177,9 @@ function validateCatalogRow(raw: unknown, kind: CatalogKind): AppRecord {
     const release = releaseSegments(releaseUrl);
     const rowSlug = str(row.slug, 120);
     if (!release || (rowSlug && rowSlug !== release.slug) || (version && version !== release.version)
-      || (row.release_sha256 && !str(row.release_sha256, 80).toLowerCase().startsWith(release.digest.toLowerCase()))) return fail('catalog_release_identity_mismatch');
+      || (releaseSha256 && !releaseSha256.startsWith(release.digest.toLowerCase()))) return fail('catalog_release_identity_mismatch');
   }
-  return { ...row, __appId: appId, __kind: kind, __disabled: false, __manifestUrl: manifestUrl, __entryUrl: entryUrl };
+  return { ...row, supported_networks: networks, release_sha256: releaseSha256, __appId: appId, __kind: kind, __disabled: false, __manifestUrl: manifestUrl, __entryUrl: entryUrl };
 }
 
 async function loadCatalog(kind: CatalogKind): Promise<CatalogDocument> {
@@ -250,7 +264,7 @@ async function findApp(appId: string): Promise<{ app: AppRecord; catalogs: Catal
 
 function appIdOf(app: AppRecord): string { return str(app.__appId ?? app.appId ?? app.app_id ?? app.id, 200); }
 function appKindOf(app: AppRecord): CatalogKind { return app.__kind === 'minigames' ? 'minigames' : 'miniapps'; }
-function appNetworksOf(app: AppRecord): string[] { return list(app.supported_networks ?? app.supportedNetworks).filter((x): x is string => typeof x === 'string' && NETWORKS.has(x)); }
+function appNetworksOf(app: AppRecord): readonly string[] { return app.supported_networks as string[]; }
 
 // Call only for networks declared by the app. The action can narrow this
 // set by chain and by network, but cannot add to it.
@@ -358,7 +372,7 @@ function bindingFor(app: AppRecord): ManifestBinding | null {
   if (!url) return null;
   const appId = appIdOf(app);
   const version = str(app.version, 80);
-  const releaseSha256 = str(app.release_sha256, 80).toLowerCase();
+  const releaseSha256 = publishedDigest(app) ?? '';
   const release = releaseSegments(url);
   if (!release || release.slug !== str(app.slug, 120) || (version && release.version !== version)
     || (releaseSha256 && !(releaseSha256 === release.digest.toLowerCase() || releaseSha256.startsWith(release.digest.toLowerCase())))) {
@@ -497,9 +511,15 @@ async function capabilitiesOf(app: AppRecord, cache: ManifestCache): Promise<{ c
   return { ...catalogResult, ...display, skills: catalogRaw === undefined ? [] : catalogSkills };
 }
 
+// Preview evidence may only inherit the published, complete package digest.
+// A catalog digest, URL prefix or failed manifest cannot identify a reissue.
+function publishedDigest(app: AppRecord): string | undefined {
+  return typeof app.release_sha256 === 'string' ? app.release_sha256 : undefined;
+}
+
 function catalogMetaFor(app: AppRecord, catalogs: CatalogDocument[]): Record<string, unknown> {
   const catalog = catalogs.find((candidate) => candidate.kind === appKindOf(app));
-  return { kind: appKindOf(app), url: catalog?.url || null, revision: catalog?.revision || null, digest: catalog?.digest || null, releaseSha256: SHA256.test(str(app.release_sha256, 80)) ? str(app.release_sha256, 80).toLowerCase() : null };
+  return { kind: appKindOf(app), url: catalog?.url || null, revision: catalog?.revision || null, digest: catalog?.digest || null, releaseSha256: publishedDigest(app) ?? null };
 }
 
 function normalizeInput(input: AppRecord): { appId: string; action?: string; network?: string; params: AppRecord; walletAddress?: string } {
@@ -539,16 +559,20 @@ function catalogRank(app: AppRecord, query: string): number {
   return fields.names.includes(query) ? 2 : 3;
 }
 
-function discoveryRow(app: AppRecord) {
-  return {
+function discoveryRow(app: AppRecord, paged: boolean) {
+  const row: AppRecord = {
     appId: appIdOf(app), kind: appKindOf(app), name: str(app.name) || appIdOf(app),
     description: str(app.description), version: str(app.version) || null,
-    category: str(app.category) || 'utility', supportedNetworks: appNetworksOf(app),
+    category: str(app.category) || 'utility', supportedNetworks: appNetworksOf(app).slice(),
     capabilityCount: Array.isArray(app.intent_capabilities) ? app.intent_capabilities.length : null,
     skillCount: Array.isArray(app.skills) ? app.skills.length : null,
     capabilitySource: Array.isArray(app.intent_capabilities)
       ? str(app.intent_capability_source, 64) || 'declared' : 'deferred-manifest-or-safe-default',
   };
+  // Keep legacy full-catalog payloads unchanged.
+  const releaseSha256 = paged ? publishedDigest(app) : undefined;
+  if (releaseSha256) row.releaseSha256 = releaseSha256;
+  return row;
 }
 
 // Match once per catalog revision, then page over the ordered matches.
@@ -575,7 +599,7 @@ function selectApps(apps: AppRecord[], query: string, category: string, network?
     const groups: AppRecord[][] = [[], [], [], []];
     for (const app of apps) {
       if (category && str(app.category, 80).toLowerCase() !== category) continue;
-      if (network && !list(app.supported_networks ?? app.supportedNetworks).includes(network)) continue;
+      if (network && !appNetworksOf(app).includes(network)) continue;
       const rank = query ? catalogRank(app, query) : 0;
       if (rank >= 0) groups[rank].push(app);
     }
@@ -609,7 +633,7 @@ async function listApps(input: AppRecord): Promise<Record<string, unknown>> {
   const count = selected.length;
   const end = paged ? Math.min(count, offset + limit) : count;
   const rows: ReturnType<typeof discoveryRow>[] = [];
-  for (let i = offset; i < end; i++) rows.push(discoveryRow(selected[i]));
+  for (let i = offset; i < end; i++) rows.push(discoveryRow(selected[i], paged));
   return {
     schemaVersion: 1, intentSchemaVersion: 'neoos.intent-capabilities/v1', skillSchemaVersion: 'neoos.skill-manifest/v1',
     count, ...(paged ? { offset, limit, nextOffset: offset + rows.length < count ? offset + rows.length : null } : {}),
@@ -618,18 +642,28 @@ async function listApps(input: AppRecord): Promise<Record<string, unknown>> {
   };
 }
 
+function targetedCapabilities(app: AppRecord, cache: ManifestCache) {
+  return capabilitiesOf(app, cache).catch((error: unknown) => {
+    if (!(error instanceof AppReleaseError)) throw error;
+    // A rejected manifest may be missing or belong to another title. Use
+    // only the already validated, active catalog record for a preview link.
+    const releaseSha256 = publishedDigest(app);
+    throw new AppReleaseError(error.message, {
+      appId: appIdOf(app), kind: appKindOf(app), name: str(app.name, 120) || appIdOf(app), version: str(app.version, 64),
+      ...(releaseSha256 && { releaseSha256 }),
+    });
+  });
+}
+
 const SKILL_CONCURRENCY = 4;
 const MAX_SKILL_FAILURES = 20;
 const SKILL_FAILURE_CODES = new Set([
-  'manifest_release_binding_mismatch', 'manifest_release_digest_mismatch',
-  'manifest_app_id_missing', 'manifest_app_id_mismatch', 'manifest_version_missing',
-  'manifest_version_mismatch', 'manifest_capabilities_mismatch', 'manifest_skills_mismatch',
   'invalid_skills', 'invalid_intent_capabilities', 'invalid_capability_chain', 'intent_capabilities_too_large',
 ]);
 
 function skillFailureCode(error: unknown): string {
   const code = error instanceof Error ? error.message : '';
-  return SKILL_FAILURE_CODES.has(code) || /^manifest_[45]\d{2}$/.test(code)
+  return AppReleaseError.isDeclarationIssue(code) || SKILL_FAILURE_CODES.has(code) || /^manifest_[45]\d{2}$/.test(code)
     ? code : 'manifest_unavailable';
 }
 
@@ -700,7 +734,7 @@ async function listSkills(input: AppRecord, cache: ManifestCache) {
     const id = typeof input.appId === 'string' ? input.appId.trim() : '';
     if (!APP_ID.test(id)) fail('app_id_invalid');
     const { app, catalogs } = await findApp(id);
-    const skills = skillRows(app, catalogs, query, await capabilitiesOf(app, cache));
+    const skills = skillRows(app, catalogs, query, await targetedCapabilities(app, cache));
     return { ...base, count: skills.length, skills };
   }
 
@@ -742,14 +776,7 @@ export async function dispatchAppIntentTool(name: string, input: AppRecord): Pro
 
   const normalized = normalizeInput(input);
   const { app, catalogs } = await findApp(normalized.appId);
-  const capabilityResult = await capabilitiesOf(app, cache).catch((error: unknown) => {
-    if (!(error instanceof AppReleaseError)) throw error;
-    // A rejected manifest may be missing or belong to another title. Use
-    // only the already validated, active catalog record for a preview link.
-    throw new AppReleaseError(error.message, {
-      appId: appIdOf(app), kind: appKindOf(app), name: str(app.name, 120) || appIdOf(app), version: str(app.version, 64),
-    });
-  });
+  const capabilityResult = await targetedCapabilities(app, cache);
   const capabilities = capabilityResult.capabilities;
   const appNetworks = appNetworksOf(app);
   if (name === 'get_app_capabilities') {
@@ -758,7 +785,7 @@ export async function dispatchAppIntentTool(name: string, input: AppRecord): Pro
     return {
       schemaVersion: 1, intentSchemaVersion: 'neoos.intent-capabilities/v1', skillSchemaVersion: 'neoos.skill-manifest/v1',
       appId: normalized.appId, kind: appKindOf(app), appName: str(app.name) || normalized.appId, version: str(app.version) || null,
-      supportedNetworks: appNetworks,
+      supportedNetworks: appNetworks.slice(),
       ...(capabilityResult.gameRuntime && { gameRuntime: capabilityResult.gameRuntime }),
       ...(requested && { networkScope: {
         network: requested, appSupported,

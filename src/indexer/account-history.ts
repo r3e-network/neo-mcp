@@ -1,4 +1,5 @@
 import { ValidationError } from '../utils/errors';
+import { accountHeight, accountReadScope } from './account-evidence';
 
 type Fields = Record<string, unknown>;
 const id = /^0x[0-9a-f]{64}$/i;
@@ -21,19 +22,21 @@ export function historyBoundary(network: string, address: string, cursor: unknow
 }
 
 export function accountHistory(result: unknown, network: string, address: string, query: Fields) {
-  const { data, meta, evidence } = (result ?? {}) as { data?: Fields[]; meta?: Fields; evidence?: Fields };
+  const { data, meta } = (result ?? {}) as { data?: Fields[]; meta?: Fields };
   const limit = Number(query.limit ?? 20);
   if (meta?.view !== 'history-v1' || meta.address !== address || meta.network !== network ||
-      (evidence?.network != null && evidence.network !== network) || meta.limit !== limit ||
+      meta.limit !== limit ||
       !Array.isArray(data) || data.length > limit || data.length !== meta.count ||
       meta.cursor !== query.cursor || meta.offset !== (query.cursor ? undefined : Number(query.offset ?? 0))) throw invalid();
+  const { boundary, evidence } = accountReadScope(result, network, meta, data.length === 0);
   let prev = query.cursor ? historyBoundary(network, address, query.cursor) : null;
   const seen = new Set<string>();
   if (prev) seen.add(prev.hash.toLowerCase());
   const rows = data.map((row) => {
     const { txid, block_index, block_time_ms, sender_address, signed_by_address, vm_state, sys_fee, net_fee, fees_incomplete } = row ?? {};
     if (typeof txid !== 'string' || !id.test(txid) || seen.has(txid.toLowerCase()) ||
-        !uint(block_index) || block_index > 0xffffffff || !uint(block_time_ms) ||
+        !accountHeight(block_index) || !uint(block_time_ms) ||
+        (boundary.indexed_through !== undefined && block_index > boundary.indexed_through) ||
         (prev && (prev.height < block_index || (prev.height === block_index && prev.hash <= txid))) ||
         typeof sender_address !== 'string' || sender_address.length > 64 || typeof signed_by_address !== 'boolean' ||
         (sender_address !== address && !signed_by_address) || typeof vm_state !== 'string' || vm_state.length > 64 ||
@@ -48,7 +51,7 @@ export function accountHistory(result: unknown, network: string, address: string
   if (meta.next_cursor !== undefined && (!last || rows.length !== limit ||
       meta.next_cursor !== position(network, address, last.block_index, last.txid))) throw invalid();
   return { data: rows, meta: {
-    view: 'history-v1', network, address, limit, count: rows.length,
+    ...boundary, view: 'history-v1', network, address, limit, count: rows.length,
     ...(query.cursor ? { cursor: query.cursor } : { offset: meta.offset }),
     ...(meta.next_cursor ? { next_cursor: meta.next_cursor } : {}),
   }, ...(evidence ? { evidence } : {}) };

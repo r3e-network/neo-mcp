@@ -1,5 +1,5 @@
 import { ProtocolError, ProtocolErrorCode } from '@modelcontextprotocol/server';
-import { AppReleaseError, NeoMcpError, ErrorType } from './errors';
+import { AppReleaseError, BalanceSnapshotError, NeoMcpError, ErrorType } from './errors';
 import { logger } from './logger';
 
 /**
@@ -123,7 +123,14 @@ function safeKnownError(errorMessage: string): { message: string; code: Protocol
  * @param error Error to handle
  * @returns MCP-compatible error response
  */
-export function handleError(error: unknown): { error: { message: string, code: ProtocolErrorCode, category?: 'app_release_unverified', catalogEntry?: AppReleaseError['catalogEntry'] } } {
+export function handleError(error: unknown): { error: {
+  message: string;
+  code: ProtocolErrorCode;
+  category?: 'app_release_unverified' | BalanceSnapshotError['category'];
+  catalogEntry?: AppReleaseError['catalogEntry'];
+  reason?: string;
+  retryable?: boolean;
+} } {
   // Log the error for debugging
   const errObj = error as Record<string, unknown>;
   logger.error('Error occurred:', { error: String(error), stack: typeof errObj?.stack === 'string' ? errObj.stack : undefined });
@@ -133,7 +140,7 @@ export function handleError(error: unknown): { error: { message: string, code: P
       message: 'This app or game release could not be verified.',
       code: ProtocolErrorCode.InternalError,
       category: 'app_release_unverified',
-      ...(error.catalogEntry && { catalogEntry: error.catalogEntry }),
+      ...(error.catalogEntry && { catalogEntry: error.catalogEntry, ...error.feedback }),
     } };
   }
 
@@ -156,7 +163,8 @@ export function handleError(error: unknown): { error: { message: string, code: P
     return {
       error: {
         message: error.message,
-        code: code
+        code: code,
+        ...(error instanceof BalanceSnapshotError && { category: error.category }),
       }
     };
   }
@@ -248,10 +256,11 @@ export function createSuccessResponse(data: unknown): { result: unknown } {
  * sibling key. Every text response goes through here so the escaping is pinned in one place.
  *
  * @param data Payload to render
- * @returns Pretty-printed JSON text
+ * @param format Compact responses omit only structural whitespace.
+ * @returns JSON text
  */
-export function renderJsonText(data: unknown): string {
-  return JSON.stringify(data, null, 2);
+export function renderJsonText(data: unknown, format: 'pretty' | 'compact' = 'pretty'): string {
+  return format === 'compact' ? JSON.stringify(data) : JSON.stringify(data, null, 2);
 }
 
 /**

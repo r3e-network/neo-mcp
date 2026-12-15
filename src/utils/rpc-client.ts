@@ -1,6 +1,8 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import * as neonJs from '@cityofzion/neon-js';
 import { readBoundedJson } from './bounded-json';
-import { RpcDeadlineError } from './rpc-deadline';
+import { NetworkError } from './errors';
+import { RpcDeadlineError, withRpcDeadline } from './rpc-deadline';
 import type { NeonRpcClient } from '../types/neon';
 
 interface RpcQuery<T> {
@@ -142,6 +144,49 @@ async function executeQuery<T>(
   }
 }
 
+// Opt in per read. The same clients serve unrelated operations, including
+// calls that must retain their existing transport and retry behavior.
+const evidenceMethods = new AsyncLocalStorage<ReadonlySet<string>>();
+const TRANSACTION_READS = new Set(['getrawtransaction', 'getapplicationlog', 'getblockcount', 'getblockheader']);
+const CONTRACT_READS = new Set(['getcontractstate']);
+
+export function withTransactionNetwork<T>(read: () => Promise<T>): Promise<T> {
+  return evidenceMethods.run(TRANSACTION_READS, read);
+}
+
+export function withContractStateNetwork<T>(read: () => Promise<T>): Promise<T> {
+  return evidenceMethods.run(CONTRACT_READS, read);
+}
+
+// A service-wide getversion may have succeeded on a different endpoint.
+// Bind its observation to the responding URL, and check any other URL before
+// using it for evidence. Both collections are per client and bounded by its
+// configured endpoints. Never cache failed probes.
+function evidenceNetwork(expectedMagic: number, fetchImpl: FetchLike) {
+  const verified = new Set<string>();
+  const pending = new Map<string, Promise<void>>();
+  function observe(url: string, version: unknown) {
+    const magic = (version as { protocol?: { network?: unknown } } | null)?.protocol?.network;
+    if (magic === expectedMagic) verified.add(url);
+    else verified.delete(url);
+    return magic === expectedMagic;
+  }
+  function verify(url: string, budget: number) {
+    const shared = pending.get(url);
+    if (shared) {
+      // A reader joining a longer probe must keep its own remaining budget.
+      return withRpcDeadline(() => shared, budget);
+    }
+    const version = new neonJs.rpc.Query({ method: 'getversion', params: [] });
+    const probe = executeQuery(url, version, budget, fetchImpl).then(result => {
+      if (!observe(url, result)) throw new Error('RPC network mismatch');
+    }).finally(() => pending.delete(url));
+    pending.set(url, probe);
+    return probe;
+  }
+  return { verified, observe, verify };
+}
+
 /**
  * Try each endpoint in order until one answers.
  *
@@ -167,9 +212,11 @@ async function executeWithFailover<T>(
   query: RpcQuery<T>,
   timeoutMs: number,
   fetchImpl: FetchLike,
+  network?: ReturnType<typeof evidenceNetwork>,
 ): Promise<T> {
+  const method = String(query.method || '').toLowerCase();
   const failoverAllowed = rpcUrls.length > 1
-    && !NON_FAILOVER_METHODS.has(String(query.method || '').toLowerCase());
+    && !NON_FAILOVER_METHODS.has(method);
   const endpoints = failoverAllowed ? rpcUrls : rpcUrls.slice(0, 1);
 
   const startedAt = Date.now();
@@ -192,7 +239,27 @@ async function executeWithFailover<T>(
 
     attempted += 1;
     try {
-      return await executeQuery(endpoints[index], query, attemptTimeoutMs, fetchImpl);
+      const endpoint = endpoints[index];
+      let readBudget = attemptTimeoutMs;
+      if (network && !network.verified.has(endpoint) && evidenceMethods.getStore()?.has(method)) {
+        const started = Date.now();
+        try {
+          await network.verify(endpoint, attemptTimeoutMs);
+        } catch (error) {
+          // A getversion rejection is not a definitive answer to the user's
+          // query. Another endpoint may still be suitable.
+          if (error instanceof RpcDeadlineError) throw new RpcDeadlineError(attemptTimeoutMs);
+          if (method === 'getcontractstate') {
+            throw new NetworkError('Could not verify the N3 network for this contract lookup');
+          }
+          throw new Error('Could not verify N3 transaction RPC network');
+        }
+        readBudget -= Math.max(0, Date.now() - started);
+        if (readBudget <= 0) throw new RpcDeadlineError(attemptTimeoutMs);
+      }
+      const result = await executeQuery(endpoint, query, readBudget, fetchImpl);
+      if (network && method === 'getversion') network.observe(endpoint, result);
+      return result;
     } catch (error) {
       // The chain gave a definitive answer, or the method does not exist here and
       // callers have their own fallbacks for that. Either way, do not re-ask.
@@ -223,14 +290,18 @@ async function executeWithFailover<T>(
  * @param rpcUrls   One endpoint, or an ordered list tried in sequence.
  * @param timeoutMs Budget for the whole call, shared across failover attempts.
  * @param fetchImpl Injectable fetch (defaults to the global fetch; used by tests).
+ * @param expectedMagic Expected network magic for multi-node N3 evidence reads.
  * @throws {Error} when rpcUrls contains no usable URL.
  */
 export function createRpcClient(
   rpcUrls: string | readonly string[],
   timeoutMs: number,
   fetchImpl: FetchLike = fetch,
+  expectedMagic?: number,
 ): NeonRpcClient {
   const endpoints = normalizeRpcUrls(rpcUrls);
+  const network = endpoints.length > 1 && expectedMagic !== undefined
+    ? evidenceNetwork(expectedMagic, fetchImpl) : undefined;
   const client = new neonJs.rpc.RPCClient(endpoints[0]);
 
   // Jest and downstream callers may replace RPCClient with a compatible test double.
@@ -246,7 +317,7 @@ export function createRpcClient(
           const effectiveTimeout = requestedTimeout === undefined
             ? timeoutMs
             : Math.min(timeoutMs, requestedTimeout);
-          return executeWithFailover(endpoints, query, effectiveTimeout, fetchImpl);
+          return executeWithFailover(endpoints, query, effectiveTimeout, fetchImpl, network);
         };
       }
 

@@ -44,3 +44,19 @@ test('explicit transfer filters and continuation are scoped to N3', () => {
   expect(() => resolveRoute(tool, { chain: 'neox', address, cursor })).toThrow();
   expect(() => resolveRoute(tool, { chain: 'neox', address, standard: 'nep17' })).toThrow();
 });
+
+test('checks committed transfer height, including empty, rewound and uninitialized ledgers', () => {
+  const page = { meta: { ...meta, indexed_through: 0 }, data: [row] };
+  const check = (changes: object) => checkAccountEvents({ ...page, ...changes }, network, address, { limit: 1 });
+  expect(() => check({ data: [{ ...row, block_index: 1 }], meta: { ...page.meta, next_cursor: undefined } })).toThrow();
+  expect(() => check({ network: 'testnet' })).toThrow();
+  expect(() => check({ evidence: { network, degraded: true } })).toThrow();
+  expect(() => check({ meta: { ...meta, indexed_through: -1 } })).toThrow();
+  const empty = { data: [], meta: { ...meta, indexed_through: -1, count: 0, next_cursor: undefined } };
+  expect(check(empty)).toEqual(empty);
+  const evidence = { network, indexed_tip_block: 0, fresh: true };
+  expect(check({ evidence })).toEqual({ ...page, evidence });
+  expect(check({ evidence: { ...evidence, indexed_tip_block: 2 } })).toEqual({
+    ...page, evidence: { network, fresh: null, as_of_block: 0 },
+  });
+});

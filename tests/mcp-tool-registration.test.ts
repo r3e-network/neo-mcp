@@ -272,6 +272,14 @@ describe('Modern MCP tool registration', () => {
     expect(getBlock?.inputSchema.required).not.toContain('includeStateRoot');
   });
 
+  test('advertises compact N3 application logs without requiring new parameters', async () => {
+    const response = await listTools(client!);
+    const log = response.tools.find(tool => tool.name === 'get_application_log');
+    expect(log?.inputSchema.required).toEqual(['hash']);
+    expect(log?.inputSchema.properties).toMatchObject({ summaryOnly: { type: 'boolean' } });
+    expect(log?.annotations?.readOnlyHint).toBe(true);
+  });
+
   test('does not advertise unsupported estimate_invoke_fees signers', async () => {
     const response = await listTools(client!);
     const estimateInvokeFees = response.tools.find(tool => tool.name === 'estimate_invoke_fees');

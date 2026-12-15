@@ -56,6 +56,16 @@ export class ValidationError extends NeoMcpError {
   }
 }
 
+// Only a locally identified pagination failure may ask a client to discard rows.
+export class BalanceSnapshotError extends ValidationError {
+  constructor(
+    public readonly category: 'balance_snapshot_changed' | 'balance_snapshot_unavailable',
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
 /**
  * Error for smart contract execution issues
  */
@@ -116,12 +126,36 @@ export class InternalError extends NeoMcpError {
   }
 }
 
+const RELEASE_DECLARATION_ISSUES = new Set([
+  'manifest_release_binding_mismatch', 'manifest_release_digest_mismatch',
+  'manifest_app_id_missing', 'manifest_app_id_mismatch', 'manifest_version_missing',
+  'manifest_version_mismatch', 'manifest_capabilities_mismatch', 'manifest_skills_mismatch',
+]);
+
 // Public catalog identity is independent of the failed release document.
 // Never forward an upstream URL, response, action or user-supplied argument.
 export class AppReleaseError extends Error {
   constructor(message: string, readonly catalogEntry?: {
     appId: string; kind: 'miniapps' | 'minigames'; name: string; version: string;
+    releaseSha256?: string;
   }) {
     super(message);
+  }
+
+  static isDeclarationIssue(code: string): boolean {
+    return RELEASE_DECLARATION_ISSUES.has(code);
+  }
+
+  // A retry hint permits a later read, never an automatic retry or launch.
+  // Only an actual HTTP 429 establishes rate limiting.
+  get feedback(): { reason: string; retryable: boolean } {
+    const code = this.message;
+    if (AppReleaseError.isDeclarationIssue(code)) return { reason: code, retryable: false };
+    if (code === 'manifest_404' || code === 'manifest_410') return { reason: 'manifest_not_found', retryable: false };
+    if (code === 'manifest_429') return { reason: 'manifest_rate_limited', retryable: true };
+    if (code === 'manifest_unavailable' || code === 'manifest_408' || /^manifest_5\d{2}$/.test(code)) {
+      return { reason: 'manifest_unavailable', retryable: true };
+    }
+    return { reason: 'manifest_unverified', retryable: false };
   }
 }

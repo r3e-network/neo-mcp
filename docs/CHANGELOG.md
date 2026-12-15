@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.3.0-rc.28] - 2026-12-15
+
+- Reuse scoped N3 reads for block, token, balance and transaction queries, including indexed transaction lookups and transfer history.
+- Preserve contract, holder and account evidence when paginating public results.
+- Deduplicate network labels and bound catalog text so repeated labels cannot crowd out published app entries.
+
 ## [4.3.0-rc.27] - 2026-12-14
 
 - Share in-flight skill discovery across overlapping searches of the same catalog revision. Each caller receives independently filtered results in catalog order.

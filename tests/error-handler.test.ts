@@ -13,6 +13,36 @@ describe('error surface: diagnose without leaking', () => {
     expect(handleError(new Error('manifest_404')).error.category).toBeUndefined();
   });
 
+  test.each([
+    ['manifest_404', 'manifest_not_found', false],
+    ['manifest_410', 'manifest_not_found', false],
+    ['manifest_429', 'manifest_rate_limited', true],
+    ['manifest_408', 'manifest_unavailable', true],
+    ['manifest_503', 'manifest_unavailable', true],
+    ['manifest_unavailable', 'manifest_unavailable', true],
+    ['manifest_403', 'manifest_unverified', false],
+    ['manifest_429: provider details', 'manifest_unverified', false],
+    ['manifest_extra_mismatch', 'manifest_unverified', false],
+  ] as const)('reports a bounded verification reason for %s', (code, reason, retryable) => {
+    const catalogEntry = { appId: 'game', kind: 'minigames' as const, name: 'Game', version: '2' };
+    expect(handleError(new AppReleaseError(code, catalogEntry)).error).toEqual({
+      message: 'This app or game release could not be verified.',
+      code: ProtocolErrorCode.InternalError, category: 'app_release_unverified', catalogEntry,
+      reason, retryable,
+    });
+  });
+
+  test.each([
+    'manifest_release_binding_mismatch', 'manifest_release_digest_mismatch',
+    'manifest_app_id_missing', 'manifest_app_id_mismatch', 'manifest_version_missing',
+    'manifest_version_mismatch', 'manifest_capabilities_mismatch', 'manifest_skills_mismatch',
+  ])('identifies %s as requiring a corrected release', code => {
+    const entry = { appId: 'app', kind: 'miniapps' as const, name: 'App', version: '1' };
+    expect(handleError(new AppReleaseError(code, entry)).error).toMatchObject({
+      category: 'app_release_unverified', reason: code, retryable: false, catalogEntry: entry,
+    });
+  });
+
   test('does not expose unknown upstream error text to MCP callers', () => {
     const result = handleError(new Error('upstream secret=do-not-return rpc payload details'));
     expect(result.error.message).toBe('The operation could not be completed. Please retry later.');

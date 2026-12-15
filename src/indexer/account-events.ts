@@ -1,3 +1,4 @@
+import { accountReadScope } from './account-evidence';
 import { ValidationError } from '../utils/errors';
 
 type Fields = Record<string, unknown>;
@@ -34,18 +35,21 @@ function older(a: Position, b: Position) {
 }
 
 export function checkAccountEvents(result: unknown, network: string, address: string, query: Fields) {
-  const { data, meta, evidence } = (result ?? {}) as { data?: Fields[]; meta?: Fields; evidence?: Fields };
+  const { data, meta } = (result ?? {}) as { data?: Fields[]; meta?: Fields };
   const limit = Number(query.limit ?? 20);
   const scope = String(query.standard ?? 'all');
   if (meta?.view !== 'events-v1' || meta.address !== address || meta.network !== network || meta.standard !== scope ||
-      (evidence?.network != null && evidence.network !== network) || meta.limit !== limit ||
+      meta.limit !== limit ||
       !Array.isArray(data) || data.length > limit || data.length !== meta.count ||
       meta.cursor !== query.cursor || meta.offset !== (query.cursor ? undefined : Number(query.offset ?? 0))) throw invalid();
+  const { boundary, evidence } = accountReadScope(result, network, meta, data.length === 0);
   let prev = query.cursor ? eventBoundary(network, address, scope, query.cursor) : null;
   const eventId = (row: Position) => [row.txid.toLowerCase(), row.execution_index, row.notification_index, row.standard].join(':');
   const seen = new Set(prev ? [eventId(prev)] : []);
   for (const row of data) {
-    if (!validKey(row, scope) || (prev && !older(row, prev)) || seen.has(eventId(row)) ||
+    if (!validKey(row, scope) ||
+        (boundary.indexed_through !== undefined && row.block_index > boundary.indexed_through) ||
+        (prev && !older(row, prev)) || seen.has(eventId(row)) ||
         !uint(row.timestamp_ms, Number.MAX_SAFE_INTEGER) || typeof row.contract_hash !== 'string' ||
         !/^0x[a-f0-9]{40}$/i.test(row.contract_hash) || !addressLike(row.from_address) || !addressLike(row.to_address) ||
         (row.from_address !== address && row.to_address !== address) ||
@@ -60,4 +64,5 @@ export function checkAccountEvents(result: unknown, network: string, address: st
   }
   if (meta.next_cursor !== undefined && (!prev || data.length !== limit ||
       meta.next_cursor !== position(network, address, scope, prev))) throw invalid();
+  return { data, meta, ...(evidence ? { evidence } : {}) };
 }
