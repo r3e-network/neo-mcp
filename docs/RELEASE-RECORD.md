@@ -30,11 +30,11 @@ lands in the following commit.
 ```json
 {
   "package": "@r3e/neo-mcp",
-  "version": "4.3.0-rc.29",
-  "archiveFileName": "neo-mcp-4.3.0-rc.29.tar.gz",
-  "archiveSha256": "21e4e562dc675ddd0335a57ac64ab0ba7d04d7961af0475ffe690817642cb966",
-  "archiveBytes": 460309,
-  "sourceCommit": "546d5fb813dc379344a73c6e9f3aa5320b45f046",
+  "version": "4.3.0-rc.30",
+  "archiveFileName": "neo-mcp-4.3.0-rc.30.tar.gz",
+  "archiveSha256": "fdbfe66697efa5b799db576a5ba9f9d8b8c431f80be422c2efe40e5de0d3c3fa",
+  "archiveBytes": 461379,
+  "sourceCommit": "19b0a8889b66f8362d88cf245aaf239f5adb73ad",
   "contents": [
     "dist/",
     "package.json",
@@ -62,7 +62,9 @@ lands in the following commit.
 
 ## Prior release
 
-The [4.3.0-rc.28 record](https://github.com/r3e-network/neo-mcp/blob/caa3f98/docs/RELEASE-RECORD.md) identifies the previous archive and its source.
+The [4.3.0-rc.29 record](https://github.com/r3e-network/neo-mcp/blob/60c871d/docs/RELEASE-RECORD.md) identifies the previous archive and its source.
+
+The [4.3.0-rc.28 record](https://github.com/r3e-network/neo-mcp/blob/caa3f98/docs/RELEASE-RECORD.md) retains the earlier N3 read changes.
 
 The unpublished 4.3.0-rc.27 record remains on the local branch `codex/neoos-discovery-rc27` at `866126d`. Its archive is unchanged.
 
