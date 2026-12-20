@@ -16,6 +16,8 @@ import {
   NEOX_NODE_TOOLS,
   dispatchNeoxNodeTool,
 } from '../src/handlers/neox-node-tools';
+import { config } from '../src/config';
+import { withExplorerSignal } from '../src/contracts/explorer-read';
 
 interface RpcCall {
   method: string;
@@ -465,5 +467,148 @@ describe('Neo X inclusion evidence', () => {
       eth_getTransactionReceipt: { transactionHash: hash, blockNumber: '0x2', status: '0x0', blockHash },
       eth_blockNumber: '0x3',
     }))).toMatchObject({ status: 'confirmed', succeeded: false, gasUsed: null, confirmations: 2 });
+  });
+});
+
+describe('Neo X concurrent public reads', () => {
+  const hash = '0x' + 'ab'.repeat(32);
+
+  test('shares equivalent block heights, separates projections, and refreshes after completion', async () => {
+    const { fetchImpl, calls } = rpcStub({ eth_getBlockByNumber: { number: '0x2a', transactions: [{ hash }] } });
+    const block = (blockHashOrHeight: string | number, includeTransactions = false) =>
+      dispatchNeoxNodeTool('x_node_get_block', { blockHashOrHeight, includeTransactions }, fetchImpl as never);
+    const [a, b, c] = (await Promise.all([block(42), block('42'), block('0x2A'), block(42, true)])).map(resultOf);
+    expect(calls.map(c => c.params)).toEqual([['0x2a', false], ['0x2a', true]]);
+    expect(a).toEqual(b);
+    expect(b).toEqual(c);
+    const transactions = (value: unknown) => (value as { transactions: object[] }).transactions;
+    expect(transactions(a.block)[0]).not.toBe(transactions(b.block)[0]);
+    await block(42);
+    expect(calls).toHaveLength(3);
+  });
+
+  test('normalizes transaction hashes and networks but isolates testnet and different hashes', async () => {
+    const { fetchImpl, calls } = rpcStub({ eth_getTransactionByHash: { hash, accessList: [] } });
+    const tx = (id: string, network?: string) =>
+      dispatchNeoxNodeTool('x_node_get_transaction', { hash: id, network }, fetchImpl as never);
+    const [a, b] = (await Promise.all([
+      tx(hash), tx(hash.slice(2).toUpperCase(), 'neox-mainnet'), tx(hash, 'testnet'), tx('cd'.repeat(32)),
+    ])).map(resultOf);
+    expect(calls).toHaveLength(3);
+    expect(a).toEqual(b);
+    expect((a.transaction as { accessList: object[] }).accessList)
+      .not.toBe((b.transaction as { accessList: object[] }).accessList);
+  });
+
+  test('coalesces chain info and height while allowing the next poll to observe a newer tip', async () => {
+    const answers = { eth_blockNumber: '0x2a', eth_chainId: '0xba9304', eth_gasPrice: '0x1' };
+    const { fetchImpl, calls } = rpcStub(answers);
+    const read = (name: string) => dispatchNeoxNodeTool(name, {}, fetchImpl as never);
+    const results = await Promise.all([
+      read('x_node_get_chain_info'), read('x_node_get_chain_info'), read('x_node_get_block_height'),
+    ]);
+    expect(results.map(r => resultOf(r).blockHeight)).toEqual([42, 42, 42]);
+    expect(calls.map(c => c.method).sort()).toEqual(['eth_blockNumber', 'eth_chainId', 'eth_gasPrice']);
+    answers.eth_blockNumber = '0x2b';
+    expect(resultOf(await read('x_node_get_block_height')).blockHeight).toBe(43);
+  });
+
+  test.each([true, false])('shares follow-up reads only for one receipt observation (found=%s)', async found => {
+    const { fetchImpl, calls } = rpcStub({
+      eth_getTransactionReceipt: found ? { transactionHash: hash, blockNumber: '0x29', status: '0x1' } : null,
+      eth_getTransactionByHash: { hash, blockNumber: '0x29' },
+      eth_blockNumber: '0x2a',
+    });
+    const status = () => dispatchNeoxNodeTool('x_node_get_transaction_status', { hash }, fetchImpl as never);
+    const results = await Promise.all(Array.from({ length: 8 }, status));
+    expect(results.map(r => resultOf(r).confirmations)).toEqual(Array(8).fill(2));
+    const methods = ['eth_getTransactionReceipt', ...(found ? [] : ['eth_getTransactionByHash']), 'eth_blockNumber'];
+    expect(calls.map(c => c.method)).toEqual(methods);
+    await status();
+    expect(calls.map(c => c.method)).toEqual([...methods, ...methods]);
+  });
+
+  test('separates listeners, fetch implementations, and ordered endpoint lists', async () => {
+    const original = config.neox.mainnetRpcUrls;
+    const a = rpcStub({ eth_blockNumber: '0x2a' });
+    const b = rpcStub({ eth_blockNumber: '0x2b' });
+    const listener = {};
+    const height = (scope: object, stub = a) =>
+      dispatchNeoxNodeTool('x_node_get_block_height', {}, stub.fetchImpl as never, scope);
+    try {
+      config.neox.mainnetRpcUrls = ['https://a.example', 'https://b.example'];
+      const requests = [height(listener), height(listener), height({}), height(listener, b)];
+      config.neox.mainnetRpcUrls = [...config.neox.mainnetRpcUrls].reverse();
+      const results = await Promise.all([...requests, height(listener)]);
+      expect(results.map(r => resultOf(r).blockHeight)).toEqual([42, 42, 42, 43, 42]);
+      expect(a.fetchImpl.mock.calls.map(([url]) => url)).toEqual([
+        'https://a.example', 'https://a.example', 'https://b.example',
+      ]);
+      expect(b.calls).toHaveLength(1);
+    } finally {
+      config.neox.mainnetRpcUrls = original;
+    }
+  });
+
+  test('the public route shares a listener across stateless service maps only', async () => {
+    const { callTool } = await import('../src/handlers/tool-handler');
+    const { fetchImpl, calls } = rpcStub({ eth_blockNumber: '0x2a' });
+    const listener = {};
+    const height = (scope: object) =>
+      callTool('x_node_get_block_height', {}, new Map(), new Map(), undefined, scope);
+    const stub = jest.spyOn(globalThis, 'fetch').mockImplementation(fetchImpl as never);
+    try {
+      const results = await Promise.all([height(listener), height(listener), height({})]);
+      expect(results.map(r => resultOf(r).blockHeight)).toEqual([42, 42, 42]);
+      expect(calls).toHaveLength(2);
+    } finally {
+      stub.mockRestore();
+    }
+  });
+
+  test('shares an RPC error but never reuses it on a retry', async () => {
+    const { fetchImpl } = rpcStub({ eth_blockNumber: '0x2a' });
+    fetchImpl.mockResolvedValueOnce({
+      ok: true, status: 200, headers: { get: () => null },
+      json: async () => ({ jsonrpc: '2.0', error: { code: -32000, message: 'unavailable' } }),
+    });
+    const read = () => dispatchNeoxNodeTool('x_node_get_block_height', {}, fetchImpl as never);
+    const [first, second] = await Promise.all([read(), read()]);
+    expect(errorTextOf(first)).toEqual(errorTextOf(second));
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(resultOf(await read()).blockHeight).toBe(42);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  test('canceling one caller does not cancel a concurrent reader', async () => {
+    const { fetchImpl, calls } = rpcStub({ eth_blockNumber: '0x2a' });
+    const read = () => dispatchNeoxNodeTool('x_node_get_block_height', {}, fetchImpl as never);
+    const controller = new AbortController();
+    const first = withExplorerSignal(controller.signal, read);
+    const second = read();
+    controller.abort();
+    expect(errorTextOf(await first)).toMatch(/cancel/i);
+    expect(resultOf(await second).blockHeight).toBe(42);
+    expect(calls).toHaveLength(1);
+  });
+
+  test('does not join an older pending tip when computing receipt confirmations', async () => {
+    const { fetchImpl, calls } = rpcStub({
+      eth_getTransactionReceipt: { transactionHash: hash, blockNumber: '0x29', status: '0x1' },
+      eth_blockNumber: '0x2a',
+    });
+    let release!: () => void;
+    const paused = new Promise<void>(resolve => { release = resolve; });
+    fetchImpl.mockImplementationOnce(async () => {
+      await paused;
+      return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ result: '0x28' }) };
+    });
+    const height = dispatchNeoxNodeTool('x_node_get_block_height', {}, fetchImpl as never);
+    const status = dispatchNeoxNodeTool('x_node_get_transaction_status', { hash }, fetchImpl as never);
+    await new Promise<void>(resolve => setImmediate(resolve));
+    release();
+    expect(resultOf(await height).blockHeight).toBe(40);
+    expect(resultOf(await status).confirmations).toBe(2);
+    expect(calls.map(c => c.method)).toEqual(['eth_getTransactionReceipt', 'eth_blockNumber']);
   });
 });

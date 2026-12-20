@@ -111,7 +111,7 @@ export function neoxChainId(network: NeoxEvmNetwork): number {
   return network === 'neox-testnet' ? config.neox.testnetChainId : config.neox.mainnetChainId;
 }
 
-function resolveRpcUrls(network: NeoxEvmNetwork): string[] {
+export function resolveRpcUrls(network: NeoxEvmNetwork): string[] {
   if (network === 'neox-testnet' && !config.neox.testnetEnabled) {
     throw new ValidationError(
       'Neo X testnet access is disabled (set NEOX_TESTNET_ENABLED=true to enable).'

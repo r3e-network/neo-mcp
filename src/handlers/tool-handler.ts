@@ -1286,7 +1286,7 @@ export async function callTool(name: string, input: Record<string, unknown>, neo
   // reject them for asking after a Neo N3 service they never use.
   if (NEOX_NODE_TOOLS.has(name)) {
     try {
-      return await dispatchNeoxNodeTool(name, input) as Record<string, unknown>;
+      return await dispatchNeoxNodeTool(name, input, undefined, publicReads ?? neoServices) as Record<string, unknown>;
     } catch (error) {
       return handleError(error);
     }

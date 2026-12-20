@@ -14,7 +14,10 @@
  */
 
 import { neoxNodeCall } from '../chains/neox-node-adapter';
-import type { FetchLike } from '../contracts/evm-rpc-client';
+import { resolveNeoxNetwork } from '../chains/chain-id';
+import { resolveRpcUrls, type FetchLike } from '../contracts/evm-rpc-client';
+import { checkExplorerCancellation, waitForExplorerRead } from '../contracts/explorer-read';
+import { beginPublicRead } from './n3-public-read';
 import { ValidationError } from '../utils/errors';
 import { createSuccessResponse, handleError } from '../utils/error-handler';
 import { encodeFunctionCall, MAX_ABI_CALLDATA_BYTES } from '../utils/evm-abi';
@@ -159,15 +162,44 @@ function requireEvmData(value: unknown, label: string): string {
   return prefixed.toLowerCase();
 }
 
+// Keep pending reads local to the listener and its transport. The shared
+// pool limits concurrency and forgets both successes and failures on settlement.
+const transports = new WeakMap<object, WeakMap<FetchLike, object>>();
+
+function nodeReads(fetchImpl: FetchLike, listener: object) {
+  const scopes = transports.get(listener) ?? new WeakMap<FetchLike, object>();
+  const owner = scopes.get(fetchImpl) ?? {};
+  scopes.set(fetchImpl, owner);
+  transports.set(listener, scopes);
+
+  function begin<T>(network: string | undefined, method: string, params: unknown[], scope = owner) {
+    const chain = resolveNeoxNetwork(network);
+    const key = JSON.stringify([chain, resolveRpcUrls(chain), method, params]);
+    return beginPublicRead(scope, key, () => neoxNodeCall<T>(chain, method, params, undefined, fetchImpl));
+  }
+
+  async function read<T>(network: string | undefined, method: string, params: unknown[], scope?: object) {
+    const { result, subscribers } = begin<T>(network, method, params, scope);
+    const value = await waitForExplorerRead(result);
+    checkExplorerCancellation();
+    // Only direct block/transaction lookups expose mutable node payloads.
+    return !scope && subscribers > 1 && value != null && typeof value === 'object' ? structuredClone(value) : value;
+  }
+
+  return { begin, read };
+}
+
+type NodeReads = ReturnType<typeof nodeReads>;
+
 async function handleGetChainInfo(
   input: Record<string, unknown>,
-  fetchImpl?: FetchLike,
+  rpc: NodeReads,
 ): Promise<unknown> {
   const network = requestedNetwork(input);
   const [chainId, blockNumber, gasPrice] = await Promise.all([
-    neoxNodeCall<string>(network, 'eth_chainId', [], undefined, fetchImpl),
-    neoxNodeCall<string>(network, 'eth_blockNumber', [], undefined, fetchImpl),
-    neoxNodeCall<string>(network, 'eth_gasPrice', [], undefined, fetchImpl),
+    rpc.read<string>(network, 'eth_chainId', []),
+    rpc.read<string>(network, 'eth_blockNumber', []),
+    rpc.read<string>(network, 'eth_gasPrice', []),
   ]);
   return createSuccessResponse({
     chain: 'neox',
@@ -183,10 +215,10 @@ async function handleGetChainInfo(
 
 async function handleGetBlockHeight(
   input: Record<string, unknown>,
-  fetchImpl?: FetchLike,
+  rpc: NodeReads,
 ): Promise<unknown> {
   const network = requestedNetwork(input);
-  const blockNumber = await neoxNodeCall<string>(network, 'eth_blockNumber', [], undefined, fetchImpl);
+  const blockNumber = await rpc.read<string>(network, 'eth_blockNumber', []);
   const height = hexToNumber(blockNumber, 'block number');
   return createSuccessResponse({
     chain: 'neox',
@@ -200,17 +232,15 @@ async function handleGetBlockHeight(
 
 async function handleGetBlock(
   input: Record<string, unknown>,
-  fetchImpl?: FetchLike,
+  rpc: NodeReads,
 ): Promise<unknown> {
   const network = requestedNetwork(input);
   const lookup = resolveBlockLookup(input.blockHashOrHeight ?? input.hashOrHeight);
   const includeTransactions = input.includeTransactions === true;
-  const block = await neoxNodeCall<Record<string, unknown> | null>(
+  const block = await rpc.read<Record<string, unknown> | null>(
     network,
     lookup.method,
     [lookup.param, includeTransactions],
-    undefined,
-    fetchImpl,
   );
   if (block === null || block === undefined) {
     throw new ValidationError(`Block not found on Neo X: ${lookup.param}`);
@@ -225,16 +255,14 @@ async function handleGetBlock(
 
 async function handleGetTransaction(
   input: Record<string, unknown>,
-  fetchImpl?: FetchLike,
+  rpc: NodeReads,
 ): Promise<unknown> {
   const network = requestedNetwork(input);
   const hash = validateEvmHash(input.hash as string);
-  const transaction = await neoxNodeCall<Record<string, unknown> | null>(
+  const transaction = await rpc.read<Record<string, unknown> | null>(
     network,
     'eth_getTransactionByHash',
     [hash],
-    undefined,
-    fetchImpl,
   );
   if (transaction === null || transaction === undefined) {
     throw new ValidationError(`Transaction not found on Neo X: ${hash}`);
@@ -273,24 +301,22 @@ async function handleGetBalance(
 
 async function handleGetTransactionStatus(
   input: Record<string, unknown>,
-  fetchImpl?: FetchLike,
+  rpc: NodeReads,
 ): Promise<unknown> {
   const network = requestedNetwork(input);
   const hash = validateEvmHash(input.hash as string);
-  const receipt = await neoxNodeCall<Record<string, unknown> | null>(
-    network,
-    'eth_getTransactionReceipt',
-    [hash],
-    undefined,
-    fetchImpl,
-  );
+  // A status poll must observe the receipt first. Only callers that saw
+  // this exact observation can share the later transaction or tip read.
+  const observation = rpc.begin<Record<string, unknown> | null>(network, 'eth_getTransactionReceipt', [hash]);
+  const receipt = await waitForExplorerRead(observation.result);
+  checkExplorerCancellation();
 
   let inclusion: Record<string, unknown>;
   if (receipt == null) {
     // The node can mine the transaction between these two reads. A matching
     // mined lookup establishes inclusion, but cannot establish execution.
-    const tx = await neoxNodeCall<Record<string, unknown> | null>(
-      network, 'eth_getTransactionByHash', [hash], undefined, fetchImpl,
+    const tx = await rpc.read<Record<string, unknown> | null>(
+      network, 'eth_getTransactionByHash', [hash], observation,
     );
     if (tx != null && (typeof tx.hash !== 'string' || tx.hash.toLowerCase() !== hash.toLowerCase())) {
       throw new ValidationError('Node returned an inconsistent transaction lookup');
@@ -319,11 +345,12 @@ async function handleGetTransactionStatus(
   let confirmations: number | null = null;
   try {
     const tip = hexToNumber(
-      await neoxNodeCall<string>(network, 'eth_blockNumber', [], undefined, fetchImpl),
+      await rpc.read<string>(network, 'eth_blockNumber', [], observation),
       'block number',
     );
     if (tip >= blockNumber && Number.isSafeInteger(tip - blockNumber + 1)) confirmations = tip - blockNumber + 1;
   } catch {
+    checkExplorerCancellation();
     // A tip outage does not invalidate the receipt or its execution outcome.
   }
   return createSuccessResponse({
@@ -398,26 +425,28 @@ async function handleCallContract(
 export async function dispatchNeoxNodeTool(
   name: string,
   input: Record<string, unknown>,
-  fetchImpl?: FetchLike,
+  fetchImpl: FetchLike = fetch,
+  listener: object = fetchImpl,
 ): Promise<unknown> {
   if (!NEOX_NODE_TOOLS.has(name)) {
     throw new Error(`${name} is not a Neo X node tool`);
   }
   const args = input ?? {};
+  const reads = () => nodeReads(fetchImpl, listener);
   try {
     switch (name) {
       case 'x_node_get_chain_info':
-        return await handleGetChainInfo(args, fetchImpl);
+        return await handleGetChainInfo(args, reads());
       case 'x_node_get_block_height':
-        return await handleGetBlockHeight(args, fetchImpl);
+        return await handleGetBlockHeight(args, reads());
       case 'x_node_get_block':
-        return await handleGetBlock(args, fetchImpl);
+        return await handleGetBlock(args, reads());
       case 'x_node_get_transaction':
-        return await handleGetTransaction(args, fetchImpl);
+        return await handleGetTransaction(args, reads());
       case 'x_node_get_balance':
         return await handleGetBalance(args, fetchImpl);
       case 'x_node_get_transaction_status':
-        return await handleGetTransactionStatus(args, fetchImpl);
+        return await handleGetTransactionStatus(args, reads());
       default:
         return await handleCallContract(args, fetchImpl);
     }
