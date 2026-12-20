@@ -90,7 +90,7 @@ jest.mock('@cityofzion/neon-js', () => ({
             return Promise.resolve(12345);
           case 'getversion':
             return Promise.resolve({ protocol: { network: mockNetworkMagic } });
-          case 'getvalidators':
+          case 'getnextblockvalidators':
             return Promise.resolve(mockBlockchainInfo.validators);
           case 'getblock':
             return Promise.resolve(mockBlock);

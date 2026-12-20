@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.3.0-rc.29] - 2026-12-20
+
+- Verify each fallback node's N3 network before reporting chain height or validators.
+- Share pending chain reads across status resources, summaries and height tools. A later request samples a fresh tip even when a previous validator lookup is still running.
+- Prefer `getnextblockvalidators` and bound a legacy fallback by the same validator deadline.
+
 ## [4.3.0-rc.28] - 2026-12-15
 
 - Reuse scoped N3 reads for block, token, balance and transaction queries, including indexed transaction lookups and transfer history.

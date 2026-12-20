@@ -54,10 +54,10 @@ import {
 } from './proposal-tools';
 import { NEOX_NODE_TOOLS, dispatchNeoxNodeTool } from './neox-node-tools';
 import { handleN3TransactionStatus, readApplicationLogDetail, readTransactionDetail } from './n3-transaction-status';
-import { beginPublicRead, readOnce } from './n3-public-read';
+import { beginChainTip, beginPublicRead, readOnce } from './n3-public-read';
 import { isUnsupportedRpcMethodError } from '../utils/rpc-client';
 import type { Nep17TransfersResponse, Nep11TransfersResponse, Nep11BalancesResponse } from '../types/neo';
-import { checkExplorerCancellation } from '../contracts/explorer-read';
+import { checkExplorerCancellation, waitForExplorerRead } from '../contracts/explorer-read';
 import { NEO_DATA_TOOLS, dispatchNeoDataTool } from './neo-data-tools';
 import {
   ECOSYSTEM_META_TOOLS,
@@ -100,9 +100,10 @@ async function handleGetNetworkMode(): Promise<Record<string, unknown>> {
   });
 }
 
-async function handleGetBlockchainInfo(input: Record<string, unknown>, neoService: NeoService): Promise<unknown> {
+async function handleGetBlockchainInfo(neoService: NeoService, scope?: object): Promise<unknown> {
   try {
-    const info = await neoService.getBlockchainInfo();
+    const info = await neoService.getBlockchainInfo(scope);
+    checkExplorerCancellation();
     return createSuccessResponse(info);
   } catch (error) {
     return handleError(error);
@@ -133,9 +134,10 @@ function accountContext(service: NeoService, network: NeoNetwork, scope?: object
   };
 }
 
-async function handleGetBlockCount(neoService: NeoService, network: NeoNetwork, scope?: object): Promise<unknown> {
+async function handleGetBlockCount(neoService: NeoService, scope?: object): Promise<unknown> {
   try {
-    const count = await accountContext(neoService, network, scope).getBlockCount();
+    const tip = beginChainTip(neoService, scope);
+    const count = await waitForExplorerRead(tip.result);
     checkExplorerCancellation();
     return createSuccessResponse({
       blockCount: count,
@@ -1365,9 +1367,9 @@ export async function callTool(name: string, input: Record<string, unknown>, neo
   try {
     switch (name) {
       case 'get_blockchain_info':
-        return await handleGetBlockchainInfo(input, neoService) as Record<string, unknown>;
+        return await handleGetBlockchainInfo(neoService, publicReads) as Record<string, unknown>;
       case 'get_block_count':
-        return await handleGetBlockCount(neoService, network, publicReads) as Record<string, unknown>;
+        return await handleGetBlockCount(neoService, publicReads) as Record<string, unknown>;
       case 'get_block':
         return await handleGetBlock(input, neoService, network, publicReads) as Record<string, unknown>;
       case 'get_transaction':

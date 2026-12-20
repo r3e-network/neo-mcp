@@ -279,7 +279,7 @@ export class McpHttpServer {
       'keepAliveMs',
     );
     // Each HTTP request still gets a separate protocol server and services.
-    // Only overlapping public balance and transfer reads on this listener share work.
+    // Only overlapping public reads on this listener share work.
     const publicReads = {};
     this.createMcpServer = options.createMcpServer ?? (() => createReadOnlyNeoServer(publicReads));
 

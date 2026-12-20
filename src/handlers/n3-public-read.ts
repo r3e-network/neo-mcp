@@ -1,4 +1,6 @@
 import { checkExplorerCancellation } from '../contracts/explorer-read';
+import { withChainStatusNetwork } from '../utils/rpc-client';
+import type { NeoService } from '../services/neo-service';
 
 // Restrict sharing to public MCP reads. Account writes, polling, retries
 // and subsequent status checks must always be able to see a newer result.
@@ -36,4 +38,11 @@ export function beginPublicRead<T>(service: object, key: string, start: () => Pr
 export function readOnce<T>(service: object, key: string, start: () => Promise<T>, copyOnJoin = false): Promise<T> {
   const { result, subscribers } = beginPublicRead(service, key, start);
   return copyOnJoin && subscribers > 1 ? result.then(value => structuredClone(value)) : result;
+}
+
+// Only direct chain status and height lookups may join this observation.
+// Account and transaction summaries must still sample a tip after their own reads.
+export function beginChainTip(service: NeoService, scope?: object, start = () => service.getBlockCount()) {
+  const key = JSON.stringify(['chain-tip', service.getNetwork(), scope && service.getRpcUrls()]);
+  return beginPublicRead(scope ?? service, key, () => withChainStatusNetwork(start));
 }

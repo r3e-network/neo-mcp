@@ -671,6 +671,7 @@ export class NeoMcpServer {
       networkMode: config.networkMode,
       getNeoService: (networkParam?: string) => this.getNeoService(networkParam),
       rateLimitScope: this.neoServices,
+      publicReads: this.publicReads,
     });
   }
 

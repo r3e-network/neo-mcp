@@ -17,6 +17,7 @@ import {
 } from './services/neo-service';
 import { sanitizeWalletMetadata, WalletService } from './services/wallet-service';
 import { ContractService, EncodedNef } from './contracts/contract-service';
+import { beginChainTip } from './handlers/n3-public-read';
 import { logger } from './utils/logger';
 import { rateLimiter } from './utils/rate-limiter';
 import { RateLimitError, ValidationError } from './utils/errors';
@@ -312,7 +313,7 @@ export class HttpServer {
       if (path === '/api/blockchain/info' && method === 'GET') {
         result = await this.neoService.getBlockchainInfo();
       } else if (path === '/api/blockchain/height' && method === 'GET') {
-        const blockCount = await this.neoService.getBlockCount();
+        const blockCount = await beginChainTip(this.neoService).result;
         result = { blockCount, height: Math.max(0, blockCount - 1) };
       } else if (path.match(/^\/api\/blocks\/[^/]+$/) && method === 'GET') {
         const rawBlockRef = path.split('/').pop() || '';
@@ -698,7 +699,7 @@ export class HttpServer {
 
   private async fetchHealthStatus(): Promise<Record<string, unknown>> {
     try {
-      const blockCount = await this.neoService.getBlockCount();
+      const blockCount = await beginChainTip(this.neoService).result;
       return {
         status: 'healthy',
         network: this.neoService.getNetwork(),
@@ -723,7 +724,7 @@ export class HttpServer {
     let blockHeight = -1;
 
     try {
-      const blockCount = await this.neoService.getBlockCount();
+      const blockCount = await beginChainTip(this.neoService).result;
       blockHeight = Math.max(0, blockCount - 1);
     } catch {
       blockHeight = -1;

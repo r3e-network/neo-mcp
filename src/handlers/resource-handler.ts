@@ -1,4 +1,5 @@
-import { McpServer, ResourceTemplate } from '@modelcontextprotocol/server';
+import { McpServer, ReadResourceCallback, ResourceTemplate } from '@modelcontextprotocol/server';
+import { withExplorerSignal } from '../contracts/explorer-read';
 import { NeoService } from '../services/neo-service';
 import { NetworkMode } from '../config';
 import { logger } from '../utils/logger';
@@ -11,6 +12,7 @@ type ResourceNeoService = Pick<NeoService, 'getBlockchainInfo' | 'getBlock'>;
 export interface ResourceHandlerDependencies {
   networkMode: NetworkMode;
   getNeoService(networkParam?: string): Promise<ResourceNeoService>;
+  publicReads?: object;
   /**
    * Per-client scope object (the server instance's `neoServices` Map) that keys
    * the rate-limit bucket, so resource reads share the same client bucket as
@@ -34,24 +36,25 @@ function createJsonResponse(uri: URL, payload: unknown) {
 
 export function setupResourceHandlers(
   server: ResourceServer,
-  { networkMode, getNeoService, rateLimitScope }: ResourceHandlerDependencies,
+  { networkMode, getNeoService, rateLimitScope, publicReads }: ResourceHandlerDependencies,
 ) {
   logger.debug('Setting up resource handlers...');
 
   // Charge this client's bucket (keyed by `rateLimitScope`), not a shared
   // process-wide one, so one client's resource reads cannot starve another's.
   const limitResourceRequest = () => chargeClientRateLimit(rateLimitScope);
+  const readStatus = (network?: string): ReadResourceCallback => async (uri, context) => {
+    limitResourceRequest();
+    const service = await (network ? getNeoService(network) : getNeoService());
+    const info = await withExplorerSignal(context?.mcpReq?.signal, () => service.getBlockchainInfo(publicReads));
+    return createJsonResponse(uri, info);
+  };
 
   server.registerResource(
     'neo-network-status',
     'neo://network/status',
     { description: 'Network status for the default configured Neo network.' },
-    async (uri) => {
-      limitResourceRequest();
-      const neoService = await getNeoService();
-      const info = await neoService.getBlockchainInfo();
-      return createJsonResponse(uri, info);
-    },
+    readStatus(),
   );
 
   if (networkMode === NetworkMode.MAINNET_ONLY || networkMode === NetworkMode.BOTH) {
@@ -59,12 +62,7 @@ export function setupResourceHandlers(
       'neo-mainnet-status',
       'neo://mainnet/status',
       { description: 'Network status snapshot for Neo mainnet.' },
-      async (uri) => {
-        limitResourceRequest();
-        const neoService = await getNeoService('mainnet');
-        const info = await neoService.getBlockchainInfo();
-        return createJsonResponse(uri, info);
-      },
+      readStatus('mainnet'),
     );
   }
 
@@ -73,12 +71,7 @@ export function setupResourceHandlers(
       'neo-testnet-status',
       'neo://testnet/status',
       { description: 'Network status snapshot for Neo testnet.' },
-      async (uri) => {
-        limitResourceRequest();
-        const neoService = await getNeoService('testnet');
-        const info = await neoService.getBlockchainInfo();
-        return createJsonResponse(uri, info);
-      },
+      readStatus('testnet'),
     );
   }
 

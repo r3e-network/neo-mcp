@@ -3,7 +3,9 @@ import { config } from '../config';
 import { KnownAccountMetadata, normalizeScriptHash, resolveKnownAccount, tryGetAddressFromScriptHash, tryGetScriptHashFromAddress } from '../metadata/known-accounts';
 import { neoNetworkMagic } from '../registry/network-identity-registry';
 import { logger } from '../utils/logger';
-import { createRpcClient, isDefinitiveRpcRejection, isUnsupportedRpcMethodError, toRpcUrlList } from '../utils/rpc-client';
+import { createRpcClient, isDefinitiveRpcRejection, isUnsupportedRpcMethodError, toRpcUrlList, withChainStatusNetwork } from '../utils/rpc-client';
+import { beginChainTip, readOnce } from '../handlers/n3-public-read';
+import { waitForExplorerRead } from '../contracts/explorer-read';
 import { OperationAbortedError, RpcDeadlineError, SubmissionOutcomeUnknownError, withRpcDeadline } from '../utils/rpc-deadline';
 import { RateLimitError, ValidationError } from '../utils/errors';
 import { formatContractParameters } from '../utils/contract-params';
@@ -180,15 +182,15 @@ export class NeoService {
    * Get essential blockchain information
    * @returns Object containing blockchain height and network
    */
-  async getBlockchainInfo() {
+  async getBlockchainInfo(publicReads?: object) {
     try {
-      // The height and the validator set are independent reads. Awaiting them one
-      // after the other made this tool cost the sum of two RPC budgets, so a single
-      // slow seed was paid for twice; overlapping them costs the slower of the two.
-      const [blockCount, validators] = await Promise.all([
-        this.readBlockCount(),
-        this.getValidatorsOrEmpty(),
-      ]);
+      // Start both reads together. A slow validator lookup for a previous
+      // height must never keep a completed tip alive for a later request.
+      const tip = beginChainTip(this, publicReads, () => this.readBlockCount());
+      const [blockCount, validators] = await waitForExplorerRead(Promise.all([
+        tip.result,
+        readOnce(tip, 'validators', () => withChainStatusNetwork(() => this.getValidatorsOrEmpty()), true),
+      ]));
 
       return {
         blockCount,
@@ -214,25 +216,21 @@ export class NeoService {
    */
   private async getValidatorsOrEmpty(): Promise<unknown[]> {
     try {
-      let validatorsResult: unknown = undefined;
-      try {
-        // Try execute method first
-        validatorsResult = await this.withRpcDeadline(
-          () => this.rpcClient.execute(new neonJs.rpc.Query({ method: 'getvalidators', params: [] }))
-        );
-      } catch (executeError) {
-        if (!isUnsupportedRpcMethodError(executeError)) {
-          throw executeError;
-        }
-        // Fallback to getnextblockvalidators
+      const validatorsResult = await this.withRpcDeadline(async () => {
+        const started = Date.now();
+        const query = (method: string, timeout: number) =>
+          this.rpcClient.execute(new neonJs.rpc.Query({ method, params: [] }), { timeout });
         try {
-          validatorsResult = await this.withRpcDeadline(
-            () => this.rpcClient.execute(new neonJs.rpc.Query({ method: 'getnextblockvalidators', params: [] }))
-          );
-        } catch (nextError) {
-          logger.warn('All validator query methods failed; continuing without validators', { network: this.network, error: nextError instanceof Error ? nextError.message : String(nextError) });
+          return await query('getnextblockvalidators', this.rpcTimeoutMs);
+        } catch (error) {
+          if (!isUnsupportedRpcMethodError(error)) throw error;
+          // Older nodes may only expose getvalidators. The compatibility
+          // request shares the original deadline, including transport retries.
+          const remaining = this.rpcTimeoutMs - Math.max(0, Date.now() - started);
+          if (remaining <= 0) throw new RpcDeadlineError(this.rpcTimeoutMs);
+          return query('getvalidators', remaining);
         }
-      }
+      });
       return Array.isArray(validatorsResult) ? validatorsResult : [];
     } catch (validatorError) {
       logger.warn('Failed to get validators; continuing without validators', { network: this.network, error: validatorError instanceof Error ? validatorError.message : String(validatorError) });

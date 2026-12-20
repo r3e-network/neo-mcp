@@ -185,7 +185,7 @@ jest.mock('@cityofzion/neon-js', () => {
             method = queryOrMethod.req ? queryOrMethod.req.method : queryOrMethod.method;
           }
           if (method === 'getblockcount') return Promise.resolve(mockBlockCount);
-          if (method === 'getvalidators') return Promise.resolve(mockValidators);
+          if (method === 'getnextblockvalidators') return Promise.resolve(mockValidators);
           if (method === 'getblock') return Promise.resolve(mockBlock);
           if (method === 'getrawtransaction') return Promise.resolve(mockTransaction);
           if (method === 'getaccountstate') return Promise.resolve(mockAccountState);

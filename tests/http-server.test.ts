@@ -2,7 +2,7 @@ import * as http from 'http';
 import { AddressInfo } from 'net';
 
 import { HttpServer } from '../src/http-server';
-import { NeoNetwork } from '../src/services/neo-service';
+import { NEO_NETWORK_MAGIC, NeoNetwork, NeoService } from '../src/services/neo-service';
 import { logger } from '../src/utils/logger';
 import { RateLimitError } from '../src/utils/errors';
 import { rateLimiter } from '../src/utils/rate-limiter';
@@ -762,6 +762,35 @@ describe('HttpServer', () => {
       expect(response.body).toContain('neo_mcp_uptime_seconds');
       expect(response.body).toContain('neo_mcp_block_height{network="mainnet"} 455');
     } finally {
+      await server.stop();
+    }
+  });
+
+  test('refuses a foreign fallback in both REST status reads and operational reports', async () => {
+    const endpoints = ['http://127.0.0.1:1', 'http://127.0.0.1:2'];
+    const backup: string[] = [];
+    const transport = jest.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      const { method } = JSON.parse(String(init?.body));
+      const foreign = String(url) === endpoints[1];
+      if (foreign) backup.push(method);
+      if (method === 'getversion') {
+        const network = foreign ? NEO_NETWORK_MAGIC.testnet : NEO_NETWORK_MAGIC.mainnet;
+        return Response.json({ result: { protocol: { network } } });
+      }
+      return foreign ? Response.json({ result: 456 }) : new Response(null, { status: 503 });
+    });
+    const service = new NeoService(endpoints, NeoNetwork.MAINNET);
+    const server = new HttpServer(service, {} as any, {} as any, 0);
+    try {
+      const port = await waitForPort(server);
+      for (const path of ['/api/blockchain/info', '/api/blockchain/height']) {
+        expect((await request(port, path)).statusCode).toBe(502);
+      }
+      expect(JSON.parse((await request(port, '/health')).body)).toMatchObject({ status: 'unhealthy' });
+      expect((await request(port, '/metrics')).body).toContain('neo_mcp_block_height{network="mainnet"} -1');
+      expect(backup).toEqual(Array(4).fill('getversion'));
+    } finally {
+      transport.mockRestore();
       await server.stop();
     }
   });

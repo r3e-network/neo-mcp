@@ -19,6 +19,7 @@ import {
 } from '../src/mcp-http-server';
 import { config } from '../src/config';
 import { publicToolNames } from '../src/registry/tool-registry';
+import { NEO_NETWORK_MAGIC, NeoService } from '../src/services/neo-service';
 
 jest.setTimeout(30_000);
 
@@ -174,6 +175,51 @@ describe('MCP 2026-07-28 stateless HTTP transport', () => {
         defaultNetwork: expect.any(String),
       }));
       expect(started.server.activeRequestCount).toBe(0);
+    });
+
+    test('shares one verified tip between a tool and a separate network resource request', async () => {
+      const started = await startServer();
+      const { client } = await connectModernClient(started);
+      const originalUrls = config.mainnetRpcUrls;
+      const seed = 'http://127.0.0.1:1';
+      const methods: string[] = [];
+      const validators = [{ publickey: '02aa', votes: 101 }];
+      const originalFetch = globalThis.fetch;
+      const originalInfo = NeoService.prototype.getBlockchainInfo;
+      let release!: () => void;
+      const bothEntered = new Promise<void>(resolve => { release = resolve; });
+      const info = jest.spyOn(NeoService.prototype, 'getBlockchainInfo')
+        .mockImplementation(function (this: NeoService, scope) {
+          const result = originalInfo.call(this, scope);
+          if (info.mock.calls.length === 2) release();
+          return result;
+        });
+      const transport = jest.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+        if (String(url) !== seed) return originalFetch(url, init);
+        const { method } = JSON.parse(String(init?.body));
+        methods.push(method);
+        await bothEntered;
+        const result = method === 'getversion' ? { protocol: { network: NEO_NETWORK_MAGIC.mainnet } }
+          : method === 'getblockcount' ? 512 : validators;
+        return Response.json({ result });
+      });
+      try {
+        config.mainnetRpcUrls = [seed];
+        const [tool, resource] = await Promise.all([
+          client.callTool({ name: 'get_chain_info', arguments: { chain: 'n3', network: 'mainnet' } }),
+          client.readResource({ uri: 'neo://mainnet/status' }),
+        ]);
+        const expected = { network: 'mainnet', blockCount: 512, height: 511, validators };
+        expect(JSON.parse((tool.content as { text: string }[])[0].text)).toEqual(expected);
+        expect(JSON.parse(resource.contents[0].text as string)).toEqual(expected);
+        expect(methods).toEqual(['getversion', 'getblockcount', 'getnextblockvalidators']);
+        expect(started.server.activeRequestCount).toBe(0);
+      } finally {
+        release();
+        config.mainnetRpcUrls = originalUrls;
+        transport.mockRestore();
+        info.mockRestore();
+      }
     });
 
     test('server/discover exposes only 2026-07-28 with cache and identity metadata', async () => {

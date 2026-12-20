@@ -149,6 +149,7 @@ async function executeQuery<T>(
 const evidenceMethods = new AsyncLocalStorage<ReadonlySet<string>>();
 const TRANSACTION_READS = new Set(['getrawtransaction', 'getapplicationlog', 'getblockcount', 'getblockheader']);
 const CONTRACT_READS = new Set(['getcontractstate']);
+const CHAIN_STATUS_READS = new Set(['getblockcount', 'getnextblockvalidators', 'getvalidators']);
 
 export function withTransactionNetwork<T>(read: () => Promise<T>): Promise<T> {
   return evidenceMethods.run(TRANSACTION_READS, read);
@@ -156,6 +157,10 @@ export function withTransactionNetwork<T>(read: () => Promise<T>): Promise<T> {
 
 export function withContractStateNetwork<T>(read: () => Promise<T>): Promise<T> {
   return evidenceMethods.run(CONTRACT_READS, read);
+}
+
+export function withChainStatusNetwork<T>(read: () => Promise<T>): Promise<T> {
+  return evidenceMethods.run(CHAIN_STATUS_READS, read);
 }
 
 // A service-wide getversion may have succeeded on a different endpoint.
@@ -251,6 +256,9 @@ async function executeWithFailover<T>(
           if (error instanceof RpcDeadlineError) throw new RpcDeadlineError(attemptTimeoutMs);
           if (method === 'getcontractstate') {
             throw new NetworkError('Could not verify the N3 network for this contract lookup');
+          }
+          if (evidenceMethods.getStore() === CHAIN_STATUS_READS) {
+            throw new NetworkError('Neo RPC returned no verifiable network for this chain status lookup');
           }
           throw new Error('Could not verify N3 transaction RPC network');
         }

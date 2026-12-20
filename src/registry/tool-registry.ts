@@ -333,8 +333,9 @@ const SPECS: PublicToolSpec[] = [
   {
     name: 'get_chain_info',
     description:
-      'Get chain summary information: current height plus network identity (Neo N3 validators, '
-      + 'or the Neo X EVM chain id).',
+      'Get the current height and network with Neo N3 validators or the Neo X EVM chain id. '
+      + 'N3 prefers the next block validator set. An empty list can mean the node could not provide it. '
+      + 'Use get_block_height for height alone.',
     inputSchema: { ...chainField(CHAINS), ...networkField },
     chains: CHAINS,
     routes: {

@@ -12,7 +12,7 @@
 
 The two HTTP servers are unrelated and configured separately. See [Remote MCP 2026 HTTP](#remote-mcp-2026-http) and [docs/remote-mcp-transport.md](./docs/remote-mcp-transport.md).
 
-Current version: `4.3.0-rc.28`. Node.js `>=22` is required. Version 4 speaks only
+Current version: `4.3.0-rc.29`. Node.js `>=22` is required. Version 4 speaks only
 MCP `2026-07-28`; clients using the removed initialization/session protocol are
 rejected rather than downgraded.
 
@@ -139,8 +139,9 @@ console.log({ blockCount, height: Math.max(0, blockCount - 1) });
 | Variable | Purpose | Default |
 | --- | --- | --- |
 | `NEO_NETWORK` | `mainnet`, `testnet`, or `both`; HTTP requires one network | `both` |
-| `NEO_MAINNET_RPC` | Mainnet RPC endpoint | `https://mainnet1.neo.coz.io:443` |
-| `NEO_TESTNET_RPC` | Testnet RPC endpoint | `https://testnet1.neo.coz.io:443` |
+| `NEO_MAINNET_RPC_URLS` | Ordered, comma-separated mainnet RPC endpoints | Five nodes starting with `https://mainnet3.neo.coz.io:443` |
+| `NEO_TESTNET_RPC_URLS` | Ordered, comma-separated testnet RPC endpoints | Three nodes starting with `https://testnet1.neo.coz.io:443` |
+| `NEO_MAINNET_RPC`, `NEO_TESTNET_RPC` | Pin a single node when the corresponding endpoint list is unset | Unset |
 | `NEO_RPC_TIMEOUT_MS` | Per-operation Neo RPC deadline in milliseconds | `15000` |
 | `NEO_ALLOW_INSECURE_RPC` | Allow a remote plaintext HTTP RPC URL | `false` |
 | `NEO_MAX_TRANSACTION_FEE_GAS` | Maximum combined system and network fee for a signed transaction, in GAS | `20` |
@@ -585,6 +586,13 @@ The curated contract list is intentionally empty until each entry has a current 
 `deploy_contract` accepts compiler output as a complete serialized NEF object, `nef: { encoding: "hex" | "base64", data: string }`, together with its manifest. Raw VM bytecode is not a deployable NEF artifact.
 
 `get_block_height` returns both `blockCount` and `height`, where `height` is `max(0, blockCount - 1)`.
+
+On Neo N3, `get_chain_info` and the network status resources also request the
+next block's validator set. Only an unsupported `getnextblockvalidators` method
+triggers a legacy `getvalidators` lookup within the remaining validator deadline.
+An empty array can mean that validator data was unavailable. Use
+`get_block_height` when you only need the tip. These reads verify each fallback
+node's network before accepting a height or validator set.
 
 For Neo N3 block analysis, pass `includeStateRoot: true` to `get_block` to
 receive the exact StateService root plus local and StateValidator-validated
