@@ -2,7 +2,7 @@
 
 Neo MCP follows [Semantic Versioning](https://semver.org/) using `MAJOR.MINOR.PATCH`.
 
-Current version: `4.3.0-rc.30`.
+Current version: `4.3.0-rc.31`.
 
 ## Version Source
 

@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.3.0-rc.31] - 2026-12-20
+
+- Stop reading NeoFS gateway responses once the decoded stream exceeds 1 MiB. Cancel failed responses and honor the existing timeout during streaming, even without a reliable content length.
+- Preserve the response format and status messages for callers of `query_neofs`.
+
 ## [4.3.0-rc.30] - 2026-12-20
 
 - Share concurrent Neo X block, transaction, height and chain information reads within a listener. Each network, RPC endpoint order, transport and projection has its own scope. A later poll always reads the node again.

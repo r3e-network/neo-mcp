@@ -1,5 +1,6 @@
 import * as neonJs from '@cityofzion/neon-js';
 import type { ContractInvocationResult, NeoService } from '../services/neo-service';
+import { readBoundedBody, ResponseTooLargeError } from '../utils/bounded-json';
 import { createSuccessResponse } from '../utils/error-handler';
 import { ValidationError } from '../utils/errors';
 import { validateAddress } from '../utils/validation';
@@ -22,6 +23,7 @@ const NNS_DOMAIN_RE =
 const NEOFS_ID_RE = /^[1-9A-HJ-NP-Za-km-z]{32,64}$/;
 const EXTERNAL_TIMEOUT_MS = 10_000;
 const MAX_EXTERNAL_BYTES = 1024 * 1024;
+const neoFsUtf8 = new TextDecoder();
 
 export const ECOSYSTEM_META_TOOLS = new Set([
   'get_neo_service_info',
@@ -292,19 +294,23 @@ async function fetchFixedJson(path: string): Promise<unknown> {
       headers: { accept: 'application/json' },
       signal: controller.signal,
     });
-    if (!response.ok) throw new ValidationError(`NeoFS gateway returned HTTP ${response.status}`);
-    const length = Number(response.headers.get('content-length') || '0');
-    if (Number.isFinite(length) && length > MAX_EXTERNAL_BYTES) {
-      throw new ValidationError('NeoFS gateway response exceeds the size limit');
+    if (!response.ok) {
+      void response.body?.cancel().catch(() => undefined);
+      throw new ValidationError(`NeoFS gateway returned HTTP ${response.status}`);
     }
-    const text = await response.text();
+    const bytes = await readBoundedBody(response, MAX_EXTERNAL_BYTES, 'NeoFS gateway', controller.signal);
+    // Preserve Response.text()'s UTF-8 BOM handling and the decoded-text limit.
+    const text = bytes === null ? await response.text() : neoFsUtf8.decode(bytes);
     if (Buffer.byteLength(text, 'utf8') > MAX_EXTERNAL_BYTES) {
-      throw new ValidationError('NeoFS gateway response exceeds the size limit');
+      throw new ResponseTooLargeError('NeoFS gateway', MAX_EXTERNAL_BYTES);
     }
     return JSON.parse(text);
   } catch (error) {
+    if (error instanceof ResponseTooLargeError) {
+      throw new ValidationError('NeoFS gateway response exceeds the size limit');
+    }
     if (error instanceof ValidationError) throw error;
-    if (error instanceof Error && error.name === 'AbortError') {
+    if (controller.signal.aborted || (error instanceof Error && error.name === 'AbortError')) {
       throw new ValidationError('NeoFS gateway request timed out');
     }
     throw new ValidationError(
