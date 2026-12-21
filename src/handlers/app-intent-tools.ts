@@ -274,6 +274,67 @@ function matchesCapabilityNetwork(capability: AppRecord, network: string): boole
   return capability.networks === undefined || list(capability.networks).includes(network);
 }
 
+// The action declaration is signed metadata. Compute the networks separately
+// so inspection and drafting never have to mutate or widen the declaration.
+type ReleaseScope = {
+  supported?: string[];
+  contracts?: Record<string, string>;
+};
+
+function networkChoice(value: unknown): string | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'string' || !NETWORKS.has(value.trim())) fail('network_invalid');
+  return value.trim();
+}
+
+function contractHash(value: unknown): string | undefined {
+  if (typeof value !== 'string' || !/^(?:0x)?(?!0{40}$)[a-f0-9]{40}$/i.test(value)) return undefined;
+  return value.slice(-40).toLowerCase();
+}
+
+// Retain only canonical network keys and valid addresses in the manifest
+// cache. An absent map is distinct from an explicitly empty or invalid map.
+function releaseScope(doc: AppRecord): ReleaseScope {
+  const supported = doc.supported_networks ?? doc.supportedNetworks;
+  const result: ReleaseScope = {};
+  if (doc.supported_networks !== undefined || doc.supportedNetworks !== undefined) {
+    result.supported = [...NETWORKS].filter(n => list(supported).includes(n));
+  }
+  if (doc.contracts !== undefined) {
+    result.contracts = {};
+    for (const network of NETWORKS) {
+      const hash = contractHash(obj(doc.contracts)[network]);
+      if (hash) result.contracts[network] = hash;
+    }
+  }
+  return result;
+}
+
+function resolveNetworks(app: AppRecord, released: ReleaseScope | undefined, capabilities: AppRecord[]) {
+  const supported = appNetworksOf(app).filter(network =>
+    !released?.supported || released.supported.includes(network));
+  const maps = [app.contracts, released?.contracts].filter(m => m !== undefined).map(obj);
+  const capabilityNetworks = Object.fromEntries(capabilities.map(cap => {
+    const contract = str(cap.contract, 100);
+    // Symbolic contract labels convey no address. A fixed address requires
+    // a positive match in every published binding, including for reads.
+    const fixed = /^0x|^[a-f0-9]{40}$/i.test(contract);
+    const hash = fixed ? contractHash(contract) : undefined;
+    const eligible = supported.filter(network =>
+      matchesCapabilityNetwork(cap, network) && (!fixed || (hash && maps.length > 0 &&
+        maps.every(map => contractHash(map[network]) === hash))));
+    return [String(cap.id), eligible];
+  })) as Record<string, string[]>;
+  return { supported, capabilityNetworks };
+}
+
+function unsupportedNetwork(networks: string[]): never {
+  const hint = networks.length === 0
+    ? 'No published network matches this action.'
+    : 'Choose a network explicitly (' + networks.join(', ') + ').';
+  return fail('network_not_supported. ' + hint);
+}
+
 function safeDefaults(app: AppRecord): AppRecord[] {
   const chain = derivedChain(app);
   return [
@@ -468,6 +529,7 @@ async function fetchManifest(url: string, appId: string, version: string, releas
   return {
     id: appId,
     gameRuntime: declaredGameRuntime(manifest),
+    scope: releaseScope(manifest),
     capabilities: manifest.intent_capabilities ?? manifest.intentCapabilities ?? manifest.capabilities,
     skills: manifest.skills,
   };
@@ -477,7 +539,13 @@ async function fetchManifest(url: string, appId: string, version: string, releas
 // either side forces revalidation, even if the app ID and version are unchanged.
 const checkedDeclarations = new WeakMap<AppRecord, WeakMap<AppRecord, string>>();
 
-async function capabilitiesOf(app: AppRecord, cache: ManifestCache): Promise<{ capabilities: AppRecord[]; skills: AppRecord[]; source: string; gameRuntime?: GameRuntime }> {
+type Declaration = {
+  capabilities: AppRecord[]; skills: AppRecord[]; source: string; gameRuntime?: GameRuntime;
+  supported: string[];
+  capabilityNetworks: Record<string, string[]>;
+};
+
+async function capabilitiesOf(app: AppRecord, cache: ManifestCache): Promise<Declaration> {
   const catalogRaw = app.intent_capabilities ?? app.intentCapabilities ?? app.capabilities;
   const manifest = await manifestFor(app, cache);
   const checked = manifest && checkedDeclarations.get(app)?.get(manifest);
@@ -487,6 +555,7 @@ async function capabilitiesOf(app: AppRecord, cache: ManifestCache): Promise<{ c
   const display = appKindOf(app) === 'minigames' && manifest?.gameRuntime
     ? { gameRuntime: { ...obj(manifest.gameRuntime) } } : {};
   const manifestRaw = manifest?.capabilities;
+  const scope = manifest?.scope as ReleaseScope | undefined;
   // Each normalization validates and detaches the schema. Reuse that result
   // for skill checks, release comparison and the caller's copy.
   const catalogResult = normalizeCapabilities(catalogRaw, app);
@@ -499,7 +568,12 @@ async function capabilitiesOf(app: AppRecord, cache: ManifestCache): Promise<{ c
       throw new AppReleaseError('manifest_capabilities_mismatch');
     }
     if (canonicalIntentJson(catalogSkills) !== canonicalIntentJson(manifestSkills)) throw new AppReleaseError('manifest_skills_mismatch');
-    const result = { ...manifestResult, ...display, skills: manifestSkills, source: 'declared' };
+  }
+  if (manifest && manifestRaw !== undefined) {
+    const result = {
+      ...manifestResult, ...display, skills: manifestSkills,
+      ...resolveNetworks(app, scope, manifestResult.capabilities),
+    };
     // Keep a detached snapshot so in-process callers can edit their own copy.
     const snapshot = JSON.stringify(result);
     if (Buffer.byteLength(snapshot) <= MAX_CAPABILITY_BYTES) {
@@ -507,8 +581,10 @@ async function capabilitiesOf(app: AppRecord, cache: ManifestCache): Promise<{ c
     }
     return result;
   }
-  if (manifestRaw !== undefined) return { ...manifestResult, ...display, skills: manifestSkills };
-  return { ...catalogResult, ...display, skills: catalogRaw === undefined ? [] : catalogSkills };
+  return {
+    ...catalogResult, ...display, skills: catalogRaw === undefined ? [] : catalogSkills,
+    ...resolveNetworks(app, scope, catalogResult.capabilities),
+  };
 }
 
 // Preview evidence may only inherit the published, complete package digest.
@@ -527,8 +603,7 @@ function normalizeInput(input: AppRecord): { appId: string; action?: string; net
   const appId = rawAppId; if (!APP_ID.test(appId)) fail('app_id_invalid');
   const rawAction = input.action === undefined ? undefined : String(input.action).trim(); if (rawAction !== undefined && rawAction.length > 96) fail('action_invalid');
   const action = rawAction; if (action !== undefined && !ACTION.test(action)) fail('action_invalid');
-  const rawNetwork = input.network === undefined ? undefined : String(input.network).trim(); if (rawNetwork !== undefined && rawNetwork.length > 40) fail('network_invalid');
-  const network = rawNetwork; if (network !== undefined && !NETWORKS.has(network)) fail('network_invalid');
+  const network = networkChoice(input.network);
   const params = snapshotIntentParams(input.params); const walletAddress = input.walletAddress === undefined ? undefined : str(input.walletAddress, 128);
   return { appId, action, network, params, walletAddress };
 }
@@ -616,8 +691,7 @@ function selectApps(apps: AppRecord[], query: string, category: string, network?
 async function listApps(input: AppRecord): Promise<Record<string, unknown>> {
   const { kind } = input;
   if (kind !== undefined && kind !== 'miniapps' && kind !== 'minigames') fail('catalog_kind_invalid');
-  const network = input.network === undefined ? undefined : str(input.network, 40);
-  if (network !== undefined && !NETWORKS.has(network)) fail('network_invalid');
+  const network = networkChoice(input.network);
   const query = str(input.query, 120).normalize('NFC').toLowerCase();
   const category = str(input.category, 80).toLowerCase();
   const paged = input.limit !== undefined || input.offset !== undefined;
@@ -667,19 +741,28 @@ function skillFailureCode(error: unknown): string {
     ? code : 'manifest_unavailable';
 }
 
-type SkillDeclaration = { skills: AppRecord[]; source: string };
+type SkillDeclaration = { skills: AppRecord[]; source: string; networks: string[][] };
+
+function skillDeclaration(result: Declaration): SkillDeclaration {
+  const { skills, source, supported, capabilityNetworks } = result;
+  const networks = skills.map(skill => supported.filter(network =>
+    (skill.capability_ids as string[]).every(id => capabilityNetworks[id].includes(network))));
+  return { skills, source, networks };
+}
 type SkillScan = (SkillDeclaration | string)[];
 
 // A batch may have several callers with different filters. Retain only
 // the normalized skills and never expose a shared nested array to callers.
-function skillRows(app: AppRecord, catalogs: CatalogDocument[], query: string, result: SkillDeclaration) {
+function skillRows(app: AppRecord, catalogs: CatalogDocument[], query: string, result: SkillDeclaration, network?: string) {
   const rows: AppRecord[] = [];
-  for (const skill of result.skills) {
+  for (const [i, skill] of result.skills.entries()) {
+    if (network && !result.networks[i].includes(network)) continue;
     if (query && ![skill.id, skill.name, skill.description, ...list(skill.keywords)]
       .map(value => str(value)).join(' ').toLowerCase().includes(query)) continue;
     rows.push({
       appId: appIdOf(app), kind: appKindOf(app), appName: str(app.name) || appIdOf(app),
       version: str(app.version) || null, skill: structuredClone(skill), capabilitySource: result.source,
+      supportedNetworks: result.networks[i].slice(),
       provenance: catalogMetaFor(app, catalogs),
     });
   }
@@ -693,8 +776,7 @@ async function scanSkills(apps: AppRecord[], cache: ManifestCache): Promise<Skil
     while (next < apps.length) {
       const index = next++;
       try {
-        const { skills, source } = await capabilitiesOf(apps[index], cache);
-        results[index] = { skills, source };
+        results[index] = skillDeclaration(await capabilitiesOf(apps[index], cache));
       } catch (error) {
         results[index] = skillFailureCode(error);
       }
@@ -725,6 +807,7 @@ async function sharedSkillScan(pair: CatalogPair, cache: ManifestCache): Promise
 }
 
 async function listSkills(input: AppRecord, cache: ManifestCache) {
+  const network = networkChoice(input.network);
   const query = str(input.query, 120).toLowerCase();
   const base = {
     schemaVersion: 1, skillSchemaVersion: 'neoos.skill-manifest/v1',
@@ -734,7 +817,8 @@ async function listSkills(input: AppRecord, cache: ManifestCache) {
     const id = typeof input.appId === 'string' ? input.appId.trim() : '';
     if (!APP_ID.test(id)) fail('app_id_invalid');
     const { app, catalogs } = await findApp(id);
-    const skills = skillRows(app, catalogs, query, await targetedCapabilities(app, cache));
+    const result = skillDeclaration(await targetedCapabilities(app, cache));
+    const skills = skillRows(app, catalogs, query, result, network);
     return { ...base, count: skills.length, skills };
   }
 
@@ -748,7 +832,7 @@ async function listSkills(input: AppRecord, cache: ManifestCache) {
   let failedAppCount = 0;
   for (const [index, result] of results.entries()) {
     if (typeof result !== 'string') {
-      if (result.skills.length) skills.push(...skillRows(apps[index], catalogs, query, result));
+      if (result.skills.length) skills.push(...skillRows(apps[index], catalogs, query, result, network));
       continue;
     }
     failedAppCount++;
@@ -777,19 +861,19 @@ export async function dispatchAppIntentTool(name: string, input: AppRecord): Pro
   const normalized = normalizeInput(input);
   const { app, catalogs } = await findApp(normalized.appId);
   const capabilityResult = await targetedCapabilities(app, cache);
-  const capabilities = capabilityResult.capabilities;
+  const { capabilities, supported: releaseNetworks, capabilityNetworks } = capabilityResult;
   const appNetworks = appNetworksOf(app);
   if (name === 'get_app_capabilities') {
     const requested = normalized.network;
-    const appSupported = requested !== undefined && appNetworks.includes(requested);
+    const appSupported = requested !== undefined && releaseNetworks.includes(requested);
     return {
       schemaVersion: 1, intentSchemaVersion: 'neoos.intent-capabilities/v1', skillSchemaVersion: 'neoos.skill-manifest/v1',
       appId: normalized.appId, kind: appKindOf(app), appName: str(app.name) || normalized.appId, version: str(app.version) || null,
-      supportedNetworks: appNetworks.slice(),
+      supportedNetworks: appNetworks.slice(), capabilityNetworks,
       ...(capabilityResult.gameRuntime && { gameRuntime: capabilityResult.gameRuntime }),
       ...(requested && { networkScope: {
         network: requested, appSupported,
-        capabilityIds: appSupported ? capabilities.filter(cap => matchesCapabilityNetwork(cap, requested)).map(cap => cap.id) : [],
+        capabilityIds: appSupported ? capabilities.filter(cap => capabilityNetworks[String(cap.id)].includes(requested)).map(cap => cap.id) : [],
       } }),
       capabilities, skills: capabilityResult.skills, capabilitySource: capabilityResult.source,
       provenance: catalogMetaFor(app, catalogs), transactionsEnabled: obj(app.platform).transactions ?? null,
@@ -797,11 +881,24 @@ export async function dispatchAppIntentTool(name: string, input: AppRecord): Pro
     };
   }
   if (!normalized.action) fail('action_required');
-  const capability = capabilities.find((candidate) => str(candidate.id ?? candidate.action, 100) === normalized.action || str(candidate.method, 100) === normalized.action); if (!capability) fail('action_not_declared');
+  // Contract methods can be shared by actions with different network bindings.
+  let capability = capabilities.find(candidate => candidate.id === normalized.action);
+  if (!capability) {
+    const aliases = capabilities.filter(candidate => str(candidate.method, 100) === normalized.action);
+    if (aliases.length > 1) fail('action_ambiguous. Choose a declared action ID.');
+    capability = aliases[0];
+    if (!capability) fail('action_not_declared');
+  }
   if (!['n3', 'neox', 'both'].includes(str(capability.chain, 16))) fail('invalid_capability_chain');
-  const supported = appNetworks.filter(network => matchesCapabilityNetwork(capability, network));
-  const network = normalized.network || str(app.default_network ?? app.defaultNetwork) || supported[0] || null; if (!network || !supported.includes(network)) fail('network_not_supported');
-  const requiresSignature = str(capability.mode, 32).toLowerCase() === 'write' || capability.requiresUserSignature === true; const { missing, errors } = validateIntentParams(capability, normalized.params);
+  const supported = capabilityNetworks[String(capability.id)];
+  const requiresSignature = capability.mode === 'write' || capability.requiresUserSignature === true;
+  const selection = normalized.network || str(app.default_network ?? app.defaultNetwork);
+  if (!selection && requiresSignature && appNetworks.length > 1 && supported.length) {
+    fail('network_required. Choose a network explicitly (' + supported.join(', ') + ').');
+  }
+  const network = selection || supported[0];
+  if (!network || !supported.includes(network)) unsupportedNetwork(supported);
+  const { missing, errors } = validateIntentParams(capability, normalized.params);
   if (requiresSignature && obj(app.platform).transactions !== undefined && obj(app.platform).transactions !== true) errors.push({ code: 'transactions_disabled', field: 'action', message: 'This app has not enabled transactions.' });
   if (requiresSignature && !normalized.walletAddress) errors.push({ code: 'wallet_required', field: 'walletAddress', message: 'Connect a wallet before reviewing a write intent.' });
   const validation = { valid: errors.length === 0, missing, errors }; const isOpen = normalized.action === 'open' || normalized.action === 'open_app';

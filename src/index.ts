@@ -139,10 +139,11 @@ export class NeoMcpServer {
     }
 
     const payload = result && typeof result === 'object' && 'result' in result ? result.result : result;
-    // Pagination always includes an offset, even when the caller specified
-    // only a limit. Keep the legacy full catalog and unrelated tools intact.
+    // Keep declarations and their per-action network map in one compact
+    // JSON response. Preserve the legacy full catalog formatting.
     const page = name === 'list_apps' && payload && typeof payload === 'object' && 'offset' in payload;
-    return this.createTextResponse(payload, page ? 'compact' : 'pretty');
+    const compact = page || name === 'get_app_capabilities';
+    return this.createTextResponse(payload, compact ? 'compact' : 'pretty');
   }
 
   constructor(private readonly publicReads?: object) {

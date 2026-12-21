@@ -201,7 +201,7 @@ const SPECS: PublicToolSpec[] = [
   },
   {
     name: 'get_app_capabilities',
-    description: 'Inspect an app or game intent capability declaration, including typed actions, parameter schemas and optional game orientation and cloud sync declarations. Read-only.',
+    description: 'Inspect published actions, input schemas and matching networks per action via capabilityNetworks. Includes optional game orientation and cloud sync declarations. Read-only.',
     inputSchema: {
       appId: z.string().min(1).max(200).describe('Published MiniApp or MiniGame ID'),
       network: z.enum(['neo-n3-mainnet', 'neo-n3-testnet', 'neo-x-mainnet', 'neo-x-testnet']).optional().describe('Include matching capability IDs in networkScope while retaining the full declaration'),
@@ -215,6 +215,7 @@ const SPECS: PublicToolSpec[] = [
     inputSchema: {
       appId: z.string().max(200).optional().describe('Optional published app or game id'),
       query: z.string().max(120).optional().describe('Search skill name, description, or keywords'),
+      network: z.enum(['neo-n3-mainnet', 'neo-n3-testnet', 'neo-x-mainnet', 'neo-x-testnet']).optional().describe('Only skills whose actions all support the chosen network'),
     },
     chains: [],
     routes: { meta: { internalName: 'list_skills' } },
@@ -225,7 +226,7 @@ const SPECS: PublicToolSpec[] = [
     inputSchema: {
       appId: z.string().min(1).max(200).describe('Published MiniApp id'),
       action: z.string().min(1).max(96).describe('Exact declared capability action id'),
-      network: z.enum(['neo-n3-mainnet', 'neo-n3-testnet', 'neo-x-mainnet', 'neo-x-testnet']).optional(),
+      network: z.enum(['neo-n3-mainnet', 'neo-n3-testnet', 'neo-x-mainnet', 'neo-x-testnet']).optional().describe('User-selected network from capabilityNetworks for this action'),
       params: z.record(z.string(), z.unknown()).optional().describe('Typed capability parameters'),
       walletAddress: z.string().max(128).optional().describe('Connected wallet address; metadata only, never a private key'),
     },

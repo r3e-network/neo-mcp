@@ -9,11 +9,14 @@ transaction, or broadcast one.
 
 - `list_apps` discovers published apps and games.
 - `list_skills` discovers the skills attached to those releases and supports
-  `appId` and keyword filters.
+  `appId`, `query` and `network` filters. Each row includes the networks shared
+  by every action in the skill.
 - `get_app_capabilities` returns the complete capability and skill declaration,
-  including release provenance.
+  including release provenance. Check `capabilityNetworks[actionId]` for the
+  networks that match the action, app, release and fixed contract address.
 - `draft_app_intent` validates a user request against the declared capability
-  schema and creates an unsigned review draft.
+  schema and creates an unsigned review draft. Pass the user’s chosen `network`.
+  If a default is unsupported, present the available networks for selection.
 
 The MCP server validates catalog and manifest identity, capability parity, closed
 input schemas, duplicate IDs, capability references, field limits, and release

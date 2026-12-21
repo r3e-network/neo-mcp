@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.3.0-rc.32] - 2026-12-21
+
+- Report usable networks for each app action and respect contract bindings in the catalog and release manifest. Drafts require a compatible network and never switch networks implicitly.
+- Use compact JSON for the capability response. Keep signed declarations intact and return the network map separately.
+
 ## [4.3.0-rc.31] - 2026-12-20
 
 - Stop reading NeoFS gateway responses once the decoded stream exceeds 1 MiB. Cancel failed responses and honor the existing timeout during streaming, even without a reliable content length.
