@@ -1692,6 +1692,7 @@ const SPECS: PublicToolSpec[] = [
       params: z.record(z.string(), z.unknown()).optional().describe(
         'Typed params for the chosen endpoint. Only that endpoint\'s declared keys are accepted; '
         + 'Neo N3 pagination uses `offset` here (not `skip`). '
+        + 'N3 list_nep17_transfers_by_contract: use hash, then pass paging.next_cursor as cursor without offset. Restart if the boundary moves out of range. '
         + 'N3 list_tokens: view=directory-v1, standard=nep17 or nep11, search by name, symbol or contract hash. '
         + 'Null means unknown. Indexed NFT counts are not total supply.',
       ),

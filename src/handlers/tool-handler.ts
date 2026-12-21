@@ -839,6 +839,7 @@ async function handleN3ListNep17TransfersByContract(input: Record<string, unknow
     hash: input.contractHash,
     limit: input.limit,
     offset: input.skip,
+    cursor: input.cursor,
   });
 }
 

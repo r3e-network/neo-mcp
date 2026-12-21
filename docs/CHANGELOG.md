@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.3.0-rc.36] - 2026-12-21
+
+- Continue contract transfer history with a network and token scoped cursor. Check the previous event in the same request and ask callers to restart when the boundary cannot be recovered.
+
 ## [4.3.0-rc.35] - 2026-12-21
 
 - Reject duplicate or out-of-order NEP-17 events within a contract transfer page. Keep distinct notifications from the same transaction and preserve exact amounts. Offset pages still reflect a moving chain tip.

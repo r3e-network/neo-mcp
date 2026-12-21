@@ -95,6 +95,28 @@ function validTransferPage(rows: Record<string, unknown>[], network: NeoNetwork,
   return true;
 }
 
+// Fura exposes offsets only. Read the last event again and allow a small
+// number of new events at the tip without making a second upstream request.
+const MAX_SHIFT = 8;
+const MAX_OFFSET = 10_000;
+
+function transferKey(row: Record<string, unknown>): string {
+  return [row.block_index, row.timestamp_ms, String(row.txid).toLowerCase(),
+    row.execution_index, row.notification_index].join('_');
+}
+
+function transferBoundary(cursor: unknown, network: NeoNetwork, hash: string) {
+  const parts = typeof cursor === 'string' && cursor.length <= 256 ? cursor.split('_') : [];
+  const [version, chain, token, offset, block, time, tx, execution, notification] = parts;
+  if (parts.length !== 9 || version !== 't1' || chain !== network || token !== hash
+      || !/^0x[0-9a-f]{64}$/.test(tx) || Number(offset) > MAX_OFFSET
+      || ![offset, block, time, execution, notification].every(value =>
+        isIndex(Number(value)) && String(Number(value)) === value)) {
+    throw new ValidationError('Invalid contract transfer cursor for this network or token');
+  }
+  return { offset: Number(offset), key: parts.slice(4).join('_') };
+}
+
 // Fura exposes transfers by token through its REST compatibility table.
 // Keep the table and returned fields fixed. An unavailable endpoint cannot
 // establish that a token has no history.
@@ -102,17 +124,36 @@ async function contractTransfers(
   network: NeoNetwork, hash: string, params: Record<string, unknown>, fetchImpl: FetchLike, signal?: AbortSignal,
 ) {
   const limit = Number(params.limit ?? 20);
-  const offset = Number(params.offset ?? 0);
+  if (params.cursor !== undefined && params.offset !== undefined) {
+    throw new ValidationError('Use a contract transfer cursor without offset');
+  }
+  const boundary = params.cursor === undefined ? null : transferBoundary(params.cursor, network, hash);
+  const start = boundary?.offset ?? Number(params.offset ?? 0);
+  const windowSize = boundary ? limit + 1 + MAX_SHIFT : limit;
   const url = new URL(`${resolveBaseUrl()}/rest/v1/nep17_transfers`);
   url.search = new URLSearchParams({
-    network: `eq.${network}`, contract_hash: `eq.${hash}`, limit: String(limit), offset: String(offset),
+    network: `eq.${network}`, contract_hash: `eq.${hash}`, limit: String(windowSize), offset: String(start),
     select: 'network,txid,execution_index,notification_index,block_index,timestamp_ms,contract_hash,from_address,to_address,amount_raw,amount_text',
   }).toString();
   const rows = await readExplorer<Record<string, unknown>[]>('N3 indexer', network, url.toString(), fetchImpl, signal);
-  if (!Array.isArray(rows) || rows.length > limit || !validTransferPage(rows, network, hash)) {
+  if (!Array.isArray(rows) || rows.length > windowSize || !validTransferPage(rows, network, hash)) {
     throw new NetworkError('N3 contract transfer history unavailable');
   }
-  return { data: rows, paging: { limit, offset, count: rows.length } };
+  const anchor = boundary ? rows.findIndex(row => transferKey(row) === boundary.key) : -1;
+  if (boundary && (anchor < 0 || anchor > MAX_SHIFT)) {
+    throw new NetworkError('Contract transfer boundary changed. Restart from the first page.');
+  }
+  const data = boundary ? rows.slice(anchor + 1, anchor + 1 + limit) : rows;
+  const offset = start + anchor + 1;
+  const last = offset + data.length - 1;
+  // A short overlap window can already prove that an exactly full page
+  // ended the history. Avoid asking the caller to fetch an empty page.
+  const full = data.length === limit && data.length > 0
+    && (rows.length === windowSize || rows.length > anchor + 1 + limit);
+  const next = full && last <= MAX_OFFSET
+    ? ['t1', network, hash, last, transferKey(data[data.length - 1])].join('_') : null;
+  return { data, paging: { limit, offset, count: data.length, next_cursor: next,
+    window_exhausted: full && last > MAX_OFFSET } };
 }
 
 /**

@@ -370,8 +370,8 @@ const ENTRIES: Record<string, CatalogEntry> = {
     pathTemplate: 'tokens/{hash}/transfers',
     pathParam: HASH_PARAM,
     category: 'token',
-    summary: 'Individual NEP-17 transfers for one contract. amount_raw is an exact integer string.',
-    queryParams: pagination(),
+    summary: 'Individual NEP-17 transfers for one contract. amount_raw is exact. Use paging.next_cursor as cursor without offset. Restart on boundary changes.',
+    queryParams: { ...pagination(), cursor: { type: 'rankCursor' } },
   },
   list_token_holders: {
     pathTemplate: 'tokens/{hash}/holders',

@@ -1,17 +1,21 @@
 # Indexer Query Tools (Phase 1)
 
-## Explorer reads in 4.3.0-rc.5
+## Explorer reads
 
 Use `query_explorer` with `chain: "n3"` and a catalog endpoint. The current REST catalog takes `offset` instead of the legacy positional RPC pagination below.
 
 | Endpoint | Parameters in addition to limit and offset |
 | --- | --- |
-| `list_nep17_transfers_by_contract` | Required `hash` of a NEP-17 contract |
+| `list_nep17_transfers_by_contract` | Required `hash` of a NEP-17 contract, optional `cursor` without `offset` |
 | `list_address_transfers` | Required `address`, optional `standard` of `nep17` or `nep11` |
 | `list_tokens` | Optional `standard` and `search` |
 | `list_contract_notifications` | Required `hash`, optional `view` of `summary` or `full` |
 
 The contract transfer adapter requires `/rest/v1/nep17_transfers` at the configured Fura base URL. It returns individual events in `data`, including `amount_raw` as an integer string. The page reports its count, limit and offset. An unsupported route or mismatched network/contract is an upstream error. Notification summaries omit event state on supporting Fura versions.
+
+For contract transfers, start with `hash` and `limit` (1–100). For subsequent pages, pass the returned `paging.next_cursor` as `cursor` with the same network and contract. Omit `offset`. Stop at a null cursor. If `paging.window_exhausted` is true, the 10,000 offset bound prevents further reads.
+
+Each continuation reads the previous boundary event and up to eight extra rows in the same Fura request. New events at the tip can move the boundary forward by up to eight positions. If the event disappears or shifts farther, restart the query and discard the incomplete aggregation. The boundary check cannot guarantee a historical snapshot across reorganizations. Independent offset queries can repeat or skip events on a moving chain.
 
 Public N3 and Neo X GETs share a pending read only within the same process, adapter, label, network and URL. Request limits still apply per caller. Each result is independent. The map tracks at most 128 pending keys per fetch implementation and 64 subscribers per shared request. Additional requests use separate reads. No completed response is retained. The 12-second deadline belongs to the original read and includes decoding. If all readers cancel, the upstream request is aborted.
 

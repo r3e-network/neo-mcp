@@ -858,6 +858,68 @@ describe('callTool analytical dispatch', () => {
       return callTool('n3_list_nep17_transfers_by_contract',
         { contractHash: VALID_N3_TOKEN_HASH, limit: 20, skip: 0 }, emptyNeoServices, emptyContractServices);
     }
+    const event = (index: number) => ({ ...row, notification_index: index });
+    async function firstCursor() {
+      global.fetch = jest.fn().mockResolvedValue(jsonResponse([event(10), event(11)])) as any;
+      const first = await callTool('query_indexer', {
+        method: 'list_nep17_transfers_by_contract', params: { hash: VALID_N3_TOKEN_HASH, limit: 2 },
+      }, emptyNeoServices, emptyContractServices);
+      expect(first.error).toBeUndefined();
+      const { paging } = first.result as { paging: { next_cursor: string } };
+      expect(paging.next_cursor).toMatch(/^t1_mainnet_/);
+      return paging.next_cursor;
+    }
+    async function resume(cursor: string, rows: unknown[], extra = {}) {
+      global.fetch = jest.fn().mockResolvedValue(jsonResponse(rows)) as any;
+      return callTool('n3_list_nep17_transfers_by_contract',
+        { contractHash: VALID_N3_TOKEN_HASH, limit: 2, cursor, ...extra }, emptyNeoServices, emptyContractServices);
+    }
+    test.each([0, 1, 8])('continues after %i insertions without a second call', async shift => {
+      const cursor = await firstCursor();
+      const page = await resume(cursor, Array.from({ length: 11 }, (_, i) => event(11 - shift + i)));
+      expect(page.result).toMatchObject({ data: [event(12), event(13)],
+        paging: { offset: 2 + shift, count: 2, next_cursor: expect.any(String) } });
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+      const url = new URL((global.fetch as jest.Mock).mock.calls[0][0]);
+      expect(url.searchParams.get('offset')).toBe('1');
+      expect(url.searchParams.get('limit')).toBe('11');
+      expect(url.searchParams.has('cursor')).toBe(false);
+      const next = (page.result as { paging: { next_cursor: string } }).paging.next_cursor;
+      const last = await resume(next, [event(13), event(14)]);
+      expect(last.result).toMatchObject({ data: [event(14)], paging: { next_cursor: null } });
+    });
+    test('does not request an empty follow-up after the last full page', async () => {
+      const cursor = await firstCursor();
+      global.fetch = jest.fn().mockResolvedValue(jsonResponse([event(11), event(12), event(13)])) as any;
+      const page = await callTool('query_indexer', {
+        method: 'list_nep17_transfers_by_contract', params: { hash: VALID_N3_TOKEN_HASH, limit: 2, cursor },
+      }, emptyNeoServices, emptyContractServices);
+      expect(page.result).toMatchObject({ data: [event(12), event(13)],
+        paging: { count: 2, next_cursor: null, window_exhausted: false } });
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+    });
+    test('reports the offset cap instead of advertising an unreachable cursor', async () => {
+      global.fetch = jest.fn().mockResolvedValue(jsonResponse([event(1), event(2)])) as any;
+      const page = await callTool('n3_list_nep17_transfers_by_contract',
+        { contractHash: VALID_N3_TOKEN_HASH, limit: 2, skip: 10000 }, emptyNeoServices, emptyContractServices);
+      expect(page.result).toMatchObject({ paging: { next_cursor: null, window_exhausted: true } });
+    });
+    test('contract transfer cursor rejects other scopes or offset before fetch', async () => {
+      const cursor = await firstCursor();
+      for (const opts of [{ network: 'testnet' }, { contractHash: '0x' + 'd'.repeat(40) },
+        { skip: 0 }, { cursor: 'unknown' }, { cursor: cursor.replace('_1_', '_10001_') }]) {
+        expect((await resume(cursor, [], opts)).error).toBeDefined();
+        expect(global.fetch).not.toHaveBeenCalled();
+      }
+    });
+    test('contract transfer cursor refuses missing, moved and over-window boundaries', async () => {
+      const cursor = await firstCursor();
+      for (const rows of [[], [event(12)], [{ ...event(11), block_index: 19 }],
+        Array.from({ length: 11 }, (_, i) => event(i + 2))]) {
+        expect((await resume(cursor, rows)).error).toBeDefined();
+        expect(global.fetch).toHaveBeenCalledTimes(1);
+      }
+    });
     test('accepts multiple notifications, executions and descending transaction ties', async () => {
       const result = await read([row, { ...row, notification_index: 3 },
         { ...row, execution_index: 2, notification_index: 0 },
