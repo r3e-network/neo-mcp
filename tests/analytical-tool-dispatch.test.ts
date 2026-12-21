@@ -847,9 +847,40 @@ describe('callTool analytical dispatch', () => {
     expect(fetchMock.mock.calls[0][0]).toBe(`${N3_MAINNET}/blocks/42`);
   });
 
+  describe('contract transfer page integrity', () => {
+    const row = {
+      network: 'mainnet', contract_hash: VALID_N3_TOKEN_HASH, txid: '0x' + 'b'.repeat(64),
+      block_index: 20, timestamp_ms: 1700000000000, execution_index: 1,
+      notification_index: 2, amount_raw: '90071992547409931234567',
+    };
+    async function read(rows: unknown[]) {
+      global.fetch = jest.fn().mockResolvedValue(jsonResponse(rows)) as any;
+      return callTool('n3_list_nep17_transfers_by_contract',
+        { contractHash: VALID_N3_TOKEN_HASH, limit: 20, skip: 0 }, emptyNeoServices, emptyContractServices);
+    }
+    test('accepts multiple notifications, executions and descending transaction ties', async () => {
+      const result = await read([row, { ...row, notification_index: 3 },
+        { ...row, execution_index: 2, notification_index: 0 },
+        { ...row, txid: '0x' + 'a'.repeat(64) }]);
+      expect(result.error).toBeUndefined();
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+    });
+    test.each([
+      {}, { amount_raw: '1' }, { timestamp_ms: row.timestamp_ms - 1 },
+      { txid: row.txid.toUpperCase() }, { notification_index: 1 },
+      { execution_index: 0 }, { notification_index: -1 }, { execution_index: 1.5 },
+      { block_index: null }, { timestamp_ms: Number.MAX_SAFE_INTEGER + 1 },
+      { txid: '0x' + 'c'.repeat(64) }, { txid: '0x' + 'a'.repeat(64), timestamp_ms: row.timestamp_ms + 1 },
+    ])('rejects malformed, duplicated or reordered events %#', async change => {
+      expect((await read([row, { ...row, ...change }])).error).toBeDefined();
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+    });
+  });
+
   test('contract transfer reads preserve exact amounts and use the Fura transfer table', async () => {
     const row = {
       network: 'mainnet', contract_hash: VALID_N3_TOKEN_HASH, txid: '0x' + 'a'.repeat(64),
+      block_index: 20, execution_index: 0, notification_index: 1, timestamp_ms: 1700000000000,
       amount_raw: '90071992547409931234567',
     };
     const fetchMock = jest.fn().mockResolvedValue(jsonResponse([row]));

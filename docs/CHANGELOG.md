@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.3.0-rc.35] - 2026-12-21
+
+- Reject duplicate or out-of-order NEP-17 events within a contract transfer page. Keep distinct notifications from the same transaction and preserve exact amounts. Offset pages still reflect a moving chain tip.
+
 ## [4.3.0-rc.34] - 2026-12-21
 
 - Check Neo N3 addresses for Wallet Health and the four Anchor readers before returning an unsigned draft. Report the affected field if the address checksum fails.

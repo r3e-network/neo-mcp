@@ -59,6 +59,42 @@ function buildUrl(network: NeoNetwork, path: string, params: Record<string, unkn
   return url.toString();
 }
 
+function isIndex(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+}
+
+type TransferPosition = { time: number; tx: string; execution: number; notification: number };
+
+// Match Fura's transferRESTOrder for one network, including ties in a block.
+function follows(previous: TransferPosition, next: TransferPosition): boolean {
+  if (previous.time !== next.time) return previous.time > next.time;
+  if (previous.tx !== next.tx) return previous.tx > next.tx;
+  if (previous.execution !== next.execution) return previous.execution < next.execution;
+  return previous.notification < next.notification;
+}
+
+function validTransferPage(rows: Record<string, unknown>[], network: NeoNetwork, hash: string): boolean {
+  const seen = new Set<string>();
+  let previous: TransferPosition | undefined;
+  for (const row of rows) {
+    if (row?.network !== network || row.contract_hash !== hash || typeof row.txid !== 'string'
+        || !/^0x[a-f0-9]{64}$/i.test(row.txid)
+        || typeof row.amount_raw !== 'string' || !/^\d+$/.test(row.amount_raw)
+        || !isIndex(row.block_index) || !isIndex(row.timestamp_ms)
+        || !isIndex(row.execution_index) || !isIndex(row.notification_index)) return false;
+    const position = {
+      time: row.timestamp_ms, tx: row.txid.toLowerCase(),
+      execution: row.execution_index, notification: row.notification_index,
+    };
+    // An event cannot be counted twice even if its reported time changes.
+    const key = [position.tx, position.execution, position.notification].join(':');
+    if (seen.has(key) || (previous && !follows(previous, position))) return false;
+    seen.add(key);
+    previous = position;
+  }
+  return true;
+}
+
 // Fura exposes transfers by token through its REST compatibility table.
 // Keep the table and returned fields fixed. An unavailable endpoint cannot
 // establish that a token has no history.
@@ -73,10 +109,7 @@ async function contractTransfers(
     select: 'network,txid,execution_index,notification_index,block_index,timestamp_ms,contract_hash,from_address,to_address,amount_raw,amount_text',
   }).toString();
   const rows = await readExplorer<Record<string, unknown>[]>('N3 indexer', network, url.toString(), fetchImpl, signal);
-  if (!Array.isArray(rows) || rows.length > limit || rows.some(row =>
-    row?.network !== network || row.contract_hash !== hash || typeof row.txid !== 'string'
-    || !/^0x[a-f0-9]{64}$/i.test(row.txid)
-    || typeof row.amount_raw !== 'string' || !/^\d+$/.test(row.amount_raw))) {
+  if (!Array.isArray(rows) || rows.length > limit || !validTransferPage(rows, network, hash)) {
     throw new NetworkError('N3 contract transfer history unavailable');
   }
   return { data: rows, paging: { limit, offset, count: rows.length } };
