@@ -61,6 +61,44 @@ export function validateSwapPrefill(app: RecordValue, action: unknown, params: R
   return null;
 }
 
+// These signed readers also verify an N3 checksum. Their schema describes
+// the shape of the account but cannot express that check. Keep these pins
+// local to the reviewed releases and remove them when those versions retire.
+const accountReaders = new Map<string, [version: string, digest: string]>([
+  ['miniapp-wallet-health', ['1.1.2-rc.11', '0d9d4d5c96de725a934167d958d903015e688d3833ea6992cb2cd9079e24e5c3']],
+  ['miniapp-profitanchor', ['2.0.1-rc.8', '06dd8139ca09e223d8b95abf32d7e63aed11a4cf077b7c2fac5c4fa7a6107a5b']],
+  ['miniapp-profitanchor-admin', ['1.0.1-rc.10', '437696a5c5714a25df7aa9b42f4b4c2a4ff9bf1e99f4f84944c47106919e7818']],
+  ['miniapp-trustanchor', ['2.0.1-rc.8', '0d9ae9fad520f0fda9349bf3b5899fd28163b1bb101aa562c0fce141c8b572b6']],
+  ['miniapp-trustanchor-admin', ['1.0.1-rc.9', 'dbe7661c955630cad0e1189b876f61aebc19eee0873c97bf127d5e11ddac9227']],
+]);
+
+export async function validateReleaseInput(
+  appId: string, app: RecordValue, action: unknown, params: RecordValue,
+): Promise<IntentError | null> {
+  if (appId === 'miniapp-neo-swap') return validateSwapPrefill(app, action, params);
+  if (appId === 'miniapp-time-capsule' && action === 'seal_capsule' &&
+      app.version === '1.1.4' && app.release_sha256 === '396fcb3f6be34e15e872b34511f60031598cb44d3a3774a1812bca8c771bc168' &&
+      typeof params.title === 'string' && params.title.trim().length > 100) {
+    // JSON Schema counts Unicode code points. The form uses JS string length.
+    return { code: 'invalid_parameter', field: 'title', message: 'The title exceeds the capsule form limit. Shorten it to 100 UTF-16 units or fewer.' };
+  }
+  const balances = appId === 'miniapp-wallet-health';
+  if (action !== (balances ? 'query_balances' : 'query_anchor_stats')) return null;
+  const field = balances ? 'accountAddress' : 'walletAddress';
+  const address = params[field];
+  if (typeof address !== 'string' || !address.startsWith('N')) return null;
+  const reader = accountReaders.get(appId);
+  if (!reader || app.version !== reader[0] || app.release_sha256 !== reader[1]) return null;
+
+  const { wallet, CONST } = await import('@cityofzion/neon-js');
+  try {
+    if (wallet.isAddress(address, CONST.DEFAULT_ADDRESS_VERSION)) return null;
+  } catch {
+    // Invalid address encodings may throw instead of returning false.
+  }
+  return { code: 'invalid_parameter', field, message: 'Check the Neo N3 account address and its checksum.' };
+}
+
 export function validateIntentParams(capability: RecordValue, params: RecordValue): { missing: string[]; errors: IntentError[] } {
   const errors: IntentError[] = [];
   const missing: string[] = [];

@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.3.0-rc.34] - 2026-12-21
+
+- Check Neo N3 addresses for Wallet Health and the four Anchor readers before returning an unsigned draft. Report the affected field if the address checksum fails.
+- Count Time Capsule title length the same way as the app, including emoji. Apply both checks only to the reviewed versions and release digests.
+
 ## [4.3.0-rc.33] - 2026-12-21
 
 - Flag invalid Neo Swap amounts and pairs while drafting a quote or swap for signed release 1.3.1-rc.12. Keep large amounts as exact strings. Drafts remain unsigned and cannot broadcast.

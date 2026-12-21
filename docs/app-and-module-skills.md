@@ -29,6 +29,16 @@ leg. Show the field in `validation.errors` to the user before proceeding.
 A valid draft still requires a fresh provider quote and wallet confirmation
 for an exchange.
 
+The Wallet Health balance reader checks the N3 address supplied in
+`accountAddress`. ProfitAnchor and TrustAnchor use `walletAddress` for
+statistics, including their operator consoles. Ask the user to recheck an
+invalid address. Never substitute a different recipient or account.
+
+A Time Capsule title can contain up to 100 UTF-16 code units after trimming.
+Some emoji use two or more units. Ask for a shorter title if necessary and
+preserve the original text for review. These draft checks apply to matching
+signed releases only. They do not establish ownership or authorize an action.
+
 ## Module skills
 
 The same `skill-manifest.v1` schema supports platform modules. Module discovery

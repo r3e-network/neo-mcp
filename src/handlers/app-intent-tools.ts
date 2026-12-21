@@ -3,7 +3,7 @@ import withdrawnReleaseKeys from './withdrawnReleases.json';
 import { ProtocolError, ProtocolErrorCode } from '@modelcontextprotocol/server';
 import { AppReleaseError } from '../utils/errors';
 import { readBoundedJson } from '../utils/bounded-json';
-import { canonicalIntentJson, snapshotIntentParams, validateIntentParams, validateSwapPrefill } from './app-intent-validation';
+import { canonicalIntentJson, snapshotIntentParams, validateIntentParams, validateReleaseInput } from './app-intent-validation';
 
 type AppRecord = Record<string, unknown>;
 type CatalogKind = 'miniapps' | 'minigames';
@@ -899,8 +899,8 @@ export async function dispatchAppIntentTool(name: string, input: AppRecord): Pro
   const network = selection || supported[0];
   if (!network || !supported.includes(network)) unsupportedNetwork(supported);
   const { missing, errors } = validateIntentParams(capability, normalized.params);
-  if (!errors.length && appKindOf(app) === 'miniapps' && appIdOf(app) === 'miniapp-neo-swap') {
-    const error = validateSwapPrefill(app, capability.id, normalized.params);
+  if (!errors.length && appKindOf(app) === 'miniapps') {
+    const error = await validateReleaseInput(appIdOf(app), app, capability.id, normalized.params);
     if (error) errors.push(error);
   }
   if (requiresSignature && obj(app.platform).transactions !== undefined && obj(app.platform).transactions !== true) errors.push({ code: 'transactions_disabled', field: 'action', message: 'This app has not enabled transactions.' });
