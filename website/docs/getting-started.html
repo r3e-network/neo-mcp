@@ -2,65 +2,63 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Getting Started - Neo MCP Server</title>
-    <meta name="description" content="Install and configure the Neo MCP stdio server or authenticated HTTP API on Node.js 22 and newer.">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="color-scheme" content="light dark">
+    <title>Getting started · Neo MCP</title>
+    <meta name="description" content="Connect a local MCP client and read your first block. For a hosted service, choose remote MCP or the REST API.">
+    <meta property="og:title" content="Getting started · Neo MCP">
+    <meta property="og:description" content="Connect a local MCP client and read your first block. For a hosted service, choose remote MCP or the REST API.">
+    <meta property="og:type" content="website">
     <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/assets/css/modern-theme.css">
-    <style>
-        .docs-header { margin: 1.5rem 0 3rem; max-width: 760px; }
-        .docs-title { font-size: 2.75rem; line-height: 1.1; margin-bottom: 1rem; }
-        .docs-lead, .docs-section p, .docs-section li { color: var(--text-secondary); }
-        .docs-section { margin: 3rem 0; }
-        .docs-section h2 { font-size: 1.65rem; margin-bottom: 1rem; }
-        .docs-section h3 { font-size: 1.15rem; margin: 1.5rem 0 .7rem; }
-        .step { border-left: 2px solid var(--border-primary); padding-left: 1.4rem; margin: 2rem 0; }
-        .step-label { color: var(--primary); font-size: .8rem; font-weight: 700; text-transform: uppercase; }
-        pre { background: var(--bg-secondary); border: 1px solid var(--border-primary); border-radius: 8px; padding: 1rem; overflow-x: auto; margin: .8rem 0 1.2rem; }
-        code { font-family: var(--font-mono); color: var(--text-primary); }
-        .callout { border-left: 4px solid var(--primary); background: var(--bg-secondary); padding: 1.2rem 1.4rem; border-radius: 0 8px 8px 0; }
-        .next-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
-        .next-card { border: 1px solid var(--border-primary); border-radius: 8px; padding: 1.2rem; color: var(--text-primary); text-decoration: none; background: var(--bg-card); }
-        .next-card:hover { border-color: var(--primary); }
-        @media (max-width: 760px) { .docs-title { font-size: 2rem; } .next-grid { grid-template-columns: 1fr; } }
-    </style>
+    <link rel="stylesheet" href="/assets/css/modern-theme.css?v=2">
+    <script src="/assets/js/site.js?v=2" defer></script>
 </head>
 <body>
-    <nav class="nav">
-        <div class="nav-container">
-            <a href="/" class="nav-logo">Neo MCP</a>
-            <div class="nav-menu">
-                <a href="/" class="nav-link">Home</a>
-                <a href="/docs" class="nav-link active">Docs</a>
-                <a href="/docs/api" class="nav-link">API</a>
-                <a href="/docs/testing" class="nav-link">Testing</a>
-                <a href="https://github.com/r3e-network/neo-mcp" class="btn btn-primary" target="_blank" rel="noreferrer">GitHub</a>
-            </div>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="site-header">
+        <div class="wrap">
+            <nav class="site-nav" id="nav" aria-label="Main">
+                <a class="brand" href="/"><img src="/assets/favicon.svg" alt="" width="25" height="25">Neo MCP</a>
+                <button type="button" class="menu-toggle" aria-controls="site-links" aria-expanded="false" hidden>Menu</button>
+                <div class="site-links" id="site-links">
+                    <a href="/docs" aria-current="true">Docs</a>
+                    <a href="/docs/api">API</a>
+                    <a href="/examples">Examples</a>
+                    <a href="/changelog">Changelog</a>
+                    <a href="https://github.com/r3e-network/neo-mcp">GitHub</a>
+                </div>
+            </nav>
         </div>
-    </nav>
+    </header>
 
-    <main class="page-container">
-        <header class="docs-header">
-            <h1 class="docs-title">Getting started</h1>
-            <p class="docs-lead">Run the MCP stdio server in a client, or start the HTTP entrypoint with conservative network and authentication defaults.</p>
+    <main id="main" class="wrap" tabindex="-1">
+        <header class="page-intro">
+            <nav class="breadcrumb" aria-label="Breadcrumb"><a href="/docs">Docs</a></nav>
+            <h1>Getting started</h1>
+            <p class="lead">Connect a local MCP client and read your first block. For a hosted service, choose remote MCP or the REST API.</p>
         </header>
-
-        <div class="callout"><strong>Prerequisite:</strong> Node.js 22 or newer. Docker is optional.</div>
-
-        <section class="docs-section">
-            <h2>MCP stdio</h2>
-            <div class="step">
-                <div class="step-label">Step 1</div>
-                <h3>Run the package</h3>
-                <pre><code>npx -y @r3e/neo-mcp</code></pre>
-            </div>
-            <div class="step">
-                <div class="step-label">Step 2</div>
-                <h3>Add it to an MCP client</h3>
-                <pre><code>{
+        <div class="reading-layout">
+            <details class="contents">
+                <summary>On this page</summary>
+                <nav aria-label="On this page">
+                    <a href="#client">Connect a local client</a>
+                    <a href="#release">Try the release candidate</a>
+                    <a href="#migration">Upgrade to version 4</a>
+                    <a href="#build-from-source">Build from source</a>
+                    <a href="#remote-mcp">Remote MCP</a>
+                    <a href="#rest">REST API</a>
+                    <a href="#docker-compose">Docker Compose</a>
+                    <a href="#useful-configuration">Useful configuration</a>
+                    <a href="#next">Next steps</a>
+                </nav>
+            </details>
+            <article class="guide">
+                <section id="client">
+                    <h2>Connect a local client</h2>
+                    <p>Use Node.js 22 or later and a client that supports MCP 2026-07-28. This example reads the Neo N3 testnet without a wallet.</p>
+                    <h3>1. Add the server</h3>
+                    <p>In a client that uses <code>mcpServers</code>, add the following entry and reload the client. If you already have servers, merge the <code>neo-n3</code> entry into your existing configuration.</p>
+                    <pre data-label="Client configuration · JSON"><code>{
   "mcpServers": {
     "neo-n3": {
       "command": "npx",
@@ -72,77 +70,129 @@
     }
   }
 }</code></pre>
-                <p>Stdio mode supports <code>mainnet</code>, <code>testnet</code>, or <code>both</code>. With <code>both</code>, read-only calls without an explicit network use mainnet. State-changing tools always require an explicit network, an <code>idempotencyKey</code>, and acceptance of the returned intent fingerprint through the MCP 2026-07-28 <code>input_required</code> flow.</p>
-            </div>
-            <div class="step">
-                <div class="step-label">Step 3</div>
-                <h3>Make a read-only call</h3>
-                <pre><code>{
+                    <p>The client starts the process over stdio. To run the same package manually, use <code>npx -y @r3e/neo-mcp</code>. It waits for MCP requests on standard input.</p>
+                    <h3>2. Read a block height</h3>
+                    <p>Ask your client for the latest Neo N3 testnet block height, or pass these parameters to <code>tools/call</code>.</p>
+                    <pre data-label="tools/call parameters"><code>{
   "name": "get_block_height",
-  "arguments": { "chain": "n3", "network": "testnet" }
+  "arguments": {
+    "chain": "n3",
+    "network": "testnet"
+  }
 }</code></pre>
-                <p>The response contains <code>blockCount</code> and the latest zero-based <code>height</code>. Tools that both chains implement require the <code>chain</code> discriminator, <code>"n3"</code> or <code>"neox"</code>; there is no default.</p>
-            </div>
-        </section>
+                    <h3>3. Check the response</h3>
+                    <p>Look for <code>network</code> set to <code>testnet</code>, a <code>blockCount</code> and the latest zero-based <code>height</code>. <a href="/docs/api#mcp-format">See a sample response</a>.</p>
+                    <p>Tools that support both chains require <code>chain</code> set to <code>n3</code> or <code>neox</code>. With <code>NEO_NETWORK=both</code>, reads that allow an omitted network default to mainnet.</p>
+                </section>
 
-        <section class="docs-section">
-            <h2>Build from source</h2>
-            <pre><code>git clone https://github.com/r3e-network/neo-mcp.git
+                <section id="release">
+                    <h2>Try the release candidate</h2>
+                    <p>The npx example uses the default npm release. To try <a href="https://github.com/r3e-network/neo-mcp/releases/tag/v4.3.0-rc.34">4.3.0-rc.34</a>, download the npm archive listed under Assets. Open a terminal in a new folder containing that file.</p>
+                    <p>Verify the SHA-256 digest on macOS before installing the package.</p>
+                    <pre data-label="Verify the download"><code>shasum -a 256 r3e-neo-mcp-4.3.0-rc.34.tgz</code></pre>
+                    <p>Compare the first value with the digest below. Stop if they differ.</p>
+                    <pre data-label="Expected SHA-256"><code>8898e0e48a0de893c51ee12c6788d250363977e140f0c2e472b0399545eb55d0</code></pre>
+                    <pre data-label="Install and start locally"><code>npm install ./r3e-neo-mcp-4.3.0-rc.34.tgz
+./node_modules/.bin/neo-mcp</code></pre>
+                    <p>To use this installation in your client, set <code>command</code> to the absolute path of <code>node_modules/.bin/neo-mcp</code> in that folder and set <code>args</code> to <code>[]</code>. Keep the testnet settings above.</p>
+                </section>
+                <section id="migration">
+                    <h2>Upgrade to version 4</h2>
+                    <p>Upgrade your client to MCP 2026-07-28 before connecting. Replace the old initialization and session handshake with <code>server/discover</code>. Older protocol versions are rejected.</p>
+                    <p>Use the default server to read data or prepare an unsigned proposal. Only a separately configured local stdio server supports <a href="/docs/api#local-signing">optional signing tools</a>. They require an explicit network, a unique <code>idempotencyKey</code> and approval of the exact intent fingerprint.</p>
+                </section>
+
+                <section id="build-from-source">
+                    <h2>Build from source</h2>
+                    <pre data-label="Build and verify"><code>git clone https://github.com/r3e-network/neo-mcp.git
 cd neo-mcp
 npm ci
 npm run build
 npm run verify</code></pre>
-            <p><code>verify</code> runs type checking, deterministic unit tests, a clean build, and deterministic built-server MCP tests.</p>
-        </section>
+                    <p><code>verify</code> runs type checking, deterministic unit tests, a clean build, and deterministic built-server MCP tests.</p>
+                </section>
 
-        <section class="docs-section">
-            <h2>Authenticated HTTP</h2>
-            <p>HTTP requires <code>NEO_NETWORK=mainnet</code> or <code>testnet</code>. It binds to <code>127.0.0.1:3000</code> by default.</p>
-            <pre><code>export HTTP_API_KEY="$(openssl rand -hex 32)"
+                <section id="remote-mcp">
+                    <h2>Remote MCP</h2>
+                    <p>From the built source directory, start the HTTP endpoint for MCP clients. It listens at <code>http://127.0.0.1:3001/mcp</code> by default.</p>
+                    <pre data-label="Start remote MCP"><code>export MCP_HTTP_BEARER="$(openssl rand -hex 32)"
+NEO_NETWORK=testnet npm run start:mcp-http</code></pre>
+                    <p>Supply <code>MCP_HTTP_BEARER</code> as the bearer token in your client. Check liveness at <code>/healthz</code>. The remote transport cannot sign transactions.</p>
+                </section>
+
+                <section id="rest">
+                    <h2>REST API</h2>
+                    <p>For a JSON integration, run the REST service from the built source directory. Set <code>NEO_NETWORK</code> to <code>testnet</code> or <code>mainnet</code>.</p>
+                    <pre data-label="Start the REST API"><code>export HTTP_API_KEY="$(openssl rand -hex 32)"
 NEO_NETWORK=testnet npm run start:http</code></pre>
-            <p>A non-loopback <code>HTTP_HOST</code> requires an API key. Any configured key must contain at least 32 bytes.</p>
-            <pre><code>curl http://127.0.0.1:3000/live
+                    <p>In another terminal with the same <code>HTTP_API_KEY</code>, check process health and read the current height.</p>
+                    <pre data-label="Check the REST API"><code>curl http://127.0.0.1:3000/live
 curl http://127.0.0.1:3000/health
-
 curl -H "Authorization: Bearer $HTTP_API_KEY" \
   http://127.0.0.1:3000/api/blockchain/height</code></pre>
-            <p>When a key is configured, <code>/live</code> and <code>/health</code> are unauthenticated. POST and PUT bodies must be JSON objects, and write requests require <code>confirm</code> to be the JSON boolean <code>true</code>.</p>
-        </section>
+                    <p>Only <code>/live</code> and <code>/health</code> are public when a key is configured. See the <a href="/docs/api#http">REST routes and approval flow</a> for write requests.</p>
+                </section>
 
-        <section class="docs-section">
-            <h2>Docker Compose</h2>
-            <h3>Production</h3>
-            <pre><code>export HTTP_API_KEY="$(openssl rand -hex 32)"
+                <section id="docker-compose">
+                    <h2>Docker Compose</h2>
+                    <h3>Production</h3>
+                    <pre data-label="Production Compose"><code>export HTTP_API_KEY="$(openssl rand -hex 32)"
+export MCP_HTTP_BEARER="$(openssl rand -hex 32)"
 docker compose -f docker/docker-compose.yml up -d</code></pre>
-            <p>The production definition requires the API key, publishes on host loopback by default, and persists <code>/app/wallets</code>.</p>
-            <h3>Development</h3>
-            <pre><code>docker compose -f docker/docker-compose.dev.yml up -d</code></pre>
-            <p>The development definition includes a local-only default key. Override it outside an isolated local environment.</p>
-        </section>
+                    <p>Production Compose starts REST and remote MCP with separate tokens and wallet volumes. Both host ports default to loopback. See <a href="/docs/deployment">Deployment</a> before exposing a service.</p>
+                    <h3>Development</h3>
+                    <pre data-label="Development Compose"><code>docker compose -f docker/docker-compose.dev.yml up -d</code></pre>
+                    <p>The development definition includes a local-only default key. Override it outside an isolated local environment.</p>
+                </section>
 
-        <section class="docs-section">
-            <h2>Useful configuration</h2>
-            <ul>
-                <li><code>HTTP_CORS_ORIGINS</code>: exact comma-separated HTTP/HTTPS origins.</li>
-                <li><code>HTTP_MAX_BODY_BYTES</code>: request limit, default 1 MiB.</li>
-                <li><code>NEO_RPC_TIMEOUT_MS</code>: per-attempt RPC deadline, default 15000 milliseconds.</li>
-                <li><code>NEO_ALLOW_INSECURE_RPC</code>: defaults to false; remote plaintext HTTP RPC endpoints are rejected unless explicitly enabled.</li>
-                <li><code>NEO_MAX_TRANSACTION_FEE_GAS</code>: maximum combined system and network fee for a signed transaction, default 20 GAS.</li>
-                <li><code>WALLETS_DIR</code>: persisted wallet directory, default <code>./wallets</code>.</li>
-                <li><code>RATE_LIMITING_ENABLED</code>: enabled outside test-like environments by default.</li>
-            </ul>
-        </section>
+                <section id="useful-configuration">
+                    <h2>Useful configuration</h2>
+                    <ul>
+                        <li><code>HTTP_CORS_ORIGINS</code>: exact comma-separated HTTP/HTTPS origins.</li>
+                        <li><code>HTTP_MAX_BODY_BYTES</code>: request limit, default 1 MiB.</li>
+                        <li><code>NEO_RPC_TIMEOUT_MS</code>: per-attempt RPC deadline, default 15000 milliseconds.</li>
+                        <li><code>NEO_ALLOW_INSECURE_RPC</code>: defaults to false; remote plaintext HTTP RPC endpoints are rejected unless explicitly enabled.</li>
+                        <li><code>NEO_MAX_TRANSACTION_FEE_GAS</code>: maximum combined system and network fee for a signed transaction, default 20 GAS.</li>
+                        <li><code>WALLETS_DIR</code>: persisted wallet directory, default <code>./wallets</code>.</li>
+                        <li><code>RATE_LIMITING_ENABLED</code>: enabled outside test-like environments by default.</li>
+                    </ul>
+                </section>
 
-        <section class="docs-section">
-            <h2>Next</h2>
-            <div class="next-grid">
-                <a class="next-card" href="/docs/api"><strong>API reference</strong><br><span class="docs-lead">Tools, resources, and HTTP behavior</span></a>
-                <a class="next-card" href="/docs/testing"><strong>Testing</strong><br><span class="docs-lead">Deterministic, live, and stress suites</span></a>
-                <a class="next-card" href="/docs/deployment"><strong>Deployment</strong><br><span class="docs-lead">Containers, security, and rollback</span></a>
-            </div>
-        </section>
+                <section id="next">
+                    <h2>Next steps</h2>
+                    <div class="link-list">
+                        <a href="/examples/explorer">
+                            <h3>Explore a block</h3>
+                            <p>Look up a block by its height or hash.</p>
+                        </a>
+                        <a href="/docs/api">
+                            <h3>API reference</h3>
+                            <p>Browse the available tools and resources.</p>
+                        </a>
+                        <a href="/docs/testing">
+                            <h3>Testing</h3>
+                            <p>Run the local validation suite.</p>
+                        </a>
+                    </div>
+                </section>
+            </article>
+        </div>
     </main>
 
-    <footer class="footer"><div class="footer-container"><div class="footer-bottom"><span>Neo MCP Server</span><span>MIT licensed</span></div></div></footer>
+    <footer class="footer">
+        <div class="wrap">
+            <nav class="footer-links" aria-label="More resources">
+                    <a href="/docs/getting-started">Get started</a>
+                    <a href="/docs/testing">Testing</a>
+                    <a href="/docs/deployment">Deployment</a>
+                    <a href="https://docs.neo.org/">Neo docs</a>
+                    <a href="https://modelcontextprotocol.io/">MCP protocol</a>
+                    <a href="https://www.npmjs.com/package/@r3e/neo-mcp">npm package</a>
+                    <a href="https://github.com/r3e-network/neo-mcp/discussions">Discussions</a>
+                    <a href="https://discord.gg/neo">Discord</a>
+            </nav>
+            <small>Neo MCP Server · R3E Network</small>
+        </div>
+    </footer>
 </body>
 </html>

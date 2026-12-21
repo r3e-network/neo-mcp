@@ -155,6 +155,32 @@
   to = "/docs/:splat"
   status = 301
 
+# Preserve the former sitemap URLs as links to their current sections.
+[[redirects]]
+  from = "/docs/networks"
+  to = "/docs/api#chains"
+  status = 301
+
+[[redirects]]
+  from = "/docs/configuration"
+  to = "/docs/getting-started#useful-configuration"
+  status = 301
+
+[[redirects]]
+  from = "/docs/troubleshooting"
+  to = "/docs/api#errors"
+  status = 301
+
+[[redirects]]
+  from = "/docs/api/tools"
+  to = "/docs/api#tools"
+  status = 301
+
+[[redirects]]
+  from = "/docs/api/resources"
+  to = "/docs/api#resources"
+  status = 301
+
 # Catch-all for other docs and examples (with .html extension)
 [[redirects]]
   from = "/docs/*"

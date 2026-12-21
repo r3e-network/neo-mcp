@@ -2,163 +2,62 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Wallet Operations - Neo MCP Examples</title>
-    <meta name="description" content="Learn wallet operations with Neo MCP Server: create wallets, check balances, and transfer assets.">
-    <meta name="keywords" content="neo, blockchain, mcp, wallet, examples">
-    
-    <!-- Favicon -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="color-scheme" content="light dark">
+    <title>Wallet operations · Neo MCP</title>
+    <meta name="description" content="Read provisioned wallet metadata and check a public address. Only the optional transaction examples need a local signer.">
+    <meta property="og:title" content="Wallet operations · Neo MCP">
+    <meta property="og:description" content="Read provisioned wallet metadata and check a public address. Only the optional transaction examples need a local signer.">
+    <meta property="og:type" content="website">
     <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
-    
-    <!-- Fonts -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-    
-    <!-- Modern Theme -->
-    <link rel="stylesheet" href="/assets/css/modern-theme.css">
-    
-    <style>
-        .breadcrumb {
-            color: var(--text-secondary);
-            margin-bottom: var(--spacing-lg);
-        }
-        
-        .breadcrumb a {
-            color: var(--primary);
-            text-decoration: none;
-        }
-        
-        .example-section {
-            margin-bottom: var(--spacing-3xl);
-        }
-        
-        .example-section h2 {
-            font-family: var(--font-heading);
-            font-size: 1.75rem;
-            font-weight: 600;
-            margin-bottom: var(--spacing-lg);
-            color: var(--text-primary);
-        }
-        
-        .next-steps {
-            margin-top: var(--spacing-3xl);
-            text-align: center;
-        }
-        
-        .step-cards {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-            gap: var(--spacing-lg);
-            margin-top: var(--spacing-xl);
-        }
-        
-        .step-card {
-            background: var(--bg-card);
-            padding: var(--spacing-xl);
-            border-radius: var(--radius-lg);
-            border: 1px solid var(--border-primary);
-            text-decoration: none;
-            color: inherit;
-            transition: var(--transition);
-        }
-        
-        .step-card:hover {
-            transform: translateY(-4px);
-            box-shadow: var(--shadow-lg);
-            border-color: var(--primary);
-        }
-        
-        .step-card h3 {
-            font-family: var(--font-heading);
-            font-size: 1.2rem;
-            font-weight: 600;
-            margin-bottom: var(--spacing-sm);
-            color: var(--text-primary);
-        }
-        
-        .step-card p {
-            color: var(--text-secondary);
-            margin: 0;
-        }
-    </style>
+    <link rel="stylesheet" href="/assets/css/modern-theme.css?v=2">
+    <script src="/assets/js/site.js?v=2" defer></script>
 </head>
 <body>
-    <!-- Navigation -->
-    <nav class="nav" id="nav">
-        <div class="nav-container">
-            <a href="/" class="nav-logo">Neo MCP</a>
-            <div class="nav-menu">
-                <a href="/" class="nav-link">Home</a>
-                <a href="/#features" class="nav-link">Features</a>
-                <a href="/docs" class="nav-link">Docs</a>
-                <a href="/examples" class="nav-link active">Examples</a>
-                <a href="https://github.com/r3e-network/neo-mcp" class="btn btn-primary" target="_blank">Get Started</a>
-            </div>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="site-header">
+        <div class="wrap">
+            <nav class="site-nav" id="nav" aria-label="Main">
+                <a class="brand" href="/"><img src="/assets/favicon.svg" alt="" width="25" height="25">Neo MCP</a>
+                <button type="button" class="menu-toggle" aria-controls="site-links" aria-expanded="false" hidden>Menu</button>
+                <div class="site-links" id="site-links">
+                    <a href="/docs">Docs</a>
+                    <a href="/docs/api">API</a>
+                    <a href="/examples" aria-current="true">Examples</a>
+                    <a href="/changelog">Changelog</a>
+                    <a href="https://github.com/r3e-network/neo-mcp">GitHub</a>
+                </div>
+            </nav>
         </div>
-    </nav>
+    </header>
 
-    <div class="page-container">
-        <div class="breadcrumb">
-            <a href="/examples">Examples</a> > Wallet Operations
-        </div>
-        
-        <header style="text-align: center; margin-bottom: 3rem;">
-            <h1 class="section-title">Wallet Operations</h1>
-            <p class="section-subtitle">
-                Inspect provisioned accounts and submit idempotent, independently approved transactions
-            </p>
+    <main id="main" class="wrap" tabindex="-1">
+        <header class="page-intro">
+            <nav class="breadcrumb" aria-label="Breadcrumb"><a href="/examples">Examples</a></nav>
+            <h1>Wallet operations</h1>
+            <p class="lead">Read provisioned wallet metadata and check a public address. Only the optional transaction examples need a local signer.</p>
         </header>
+        <div class="reading-layout">
+            <details class="contents">
+                <summary>On this page</summary>
+                <nav aria-label="On this page">
+                    <a href="#check-a-balance">Check a balance</a>
+                    <a href="#read-wallet-metadata">Read wallet metadata</a>
+                    <a href="#token-and-nft-activity">Token and NFT activity</a>
+                    <a href="#configure-local-signing">Configure local signing</a>
+                    <a href="#transfer-assets">Transfer assets</a>
+                    <a href="#claim-gas">Claim GAS</a>
+                    <a href="#track-a-transfer">Track a transfer</a>
+                    <a href="#next-steps">Next steps</a>
+                </nav>
+            </details>
+            <article class="guide">
+                <div class="callout">These snippets use a client-side <code>tools</code> wrapper that sends <a href="/docs/api#mcp-format">MCP tool calls</a> and returns decoded results. Run snippets separately. Replace example addresses and environment values with your own.</div>
 
-        <div class="example-section">
-            <h2>Provisioning a Signer</h2>
-            <p>Provision the signer outside MCP and expose only its owner-only file to the server:</p>
-            
-            <div class="code-window">
-                <div class="code-header">
-                    <span class="code-lang">Server Configuration</span>
-                </div>
-                <button class="copy-btn" onclick="copyCode(this)">Copy</button>
-                <div class="code-content">
-                    <pre>NEO_ENABLE_WRITES=true
-NEO_SIGNER_WIF_FILE=/run/secrets/neo-signer-wif
-NEO_WRITE_STATE_DIR=/var/lib/neo-mcp/write-operations
-
-# The signer file is created out of band, owned by the server user, mode 0600.</pre>
-                </div>
-            </div>
-        </div>
-
-        <div class="example-section">
-            <h2>Reading Wallet Metadata</h2>
-            <p>MCP exposes sanitized metadata for wallets provisioned outside the model-facing channel:</p>
-            
-            <div class="code-window">
-                <div class="code-header">
-                    <span class="code-lang">Get Wallet</span>
-                </div>
-                <button class="copy-btn" onclick="copyCode(this)">Copy</button>
-                <div class="code-content">
-                    <pre>const wallet = await tools.get_wallet({
-  address: accountAddress
-});
-
-console.log(wallet.address, wallet.publicKey);</pre>
-                </div>
-            </div>
-        </div>
-
-        <div class="example-section">
-            <h2>💰 Checking Wallet Balance</h2>
-            <p>Read sanitized local metadata, on-chain NEP-17 balances, and claimable GAS:</p>
-            
-            <div class="code-window">
-                <div class="code-header">
-                    <span class="code-lang">Check Balance</span>
-                </div>
-                <button class="copy-btn" onclick="copyCode(this)">Copy</button>
-                <div class="code-content">
-                    <pre>const address = "NZNos2WqTbu5oCgyfss9kUJgBXJqhuYAaj";
+                <section id="check-a-balance">
+                    <h2>Check a balance</h2>
+                    <p>Read sanitized local metadata, on-chain NEP-17 balances, and claimable GAS.</p>
+                    <pre data-label="JavaScript"><code>const address = "NZNos2WqTbu5oCgyfss9kUJgBXJqhuYAaj";
 
 // This returns metadata only; encrypted key material is omitted.
 const localWallet = await tools.get_wallet({ address });
@@ -174,22 +73,60 @@ const claimableGas = await tools.get_unclaimed_gas({
   network: "testnet"
 });
 
-console.log({ localWallet, balance, claimableGas });</pre>
-                </div>
-            </div>
-        </div>
+console.log({ localWallet, balance, claimableGas });</code></pre>
+                </section>
 
-        <div class="example-section">
-            <h2>💸 Transferring Assets</h2>
-            <p>Estimate fees first, then send a NEP-17 asset with explicit confirmation:</p>
-            
-            <div class="code-window">
-                <div class="code-header">
-                    <span class="code-lang">Transfer NEO</span>
-                </div>
-                <button class="copy-btn" onclick="copyCode(this)">Copy</button>
-                <div class="code-content">
-                    <pre>const NEO_HASH = "0xef4073a0f2b305a38ec4050e4d3d28bc40ea63f5";
+                <section id="read-wallet-metadata">
+                    <h2>Read wallet metadata</h2>
+                    <p>MCP exposes sanitized metadata for wallets provisioned outside the model-facing channel.</p>
+                    <pre data-label="JavaScript"><code>const wallet = await tools.get_wallet({
+  address: accountAddress
+});
+
+console.log(wallet.address, wallet.publicKey);</code></pre>
+                </section>
+
+                <section id="token-and-nft-activity">
+                    <h2>Token and NFT activity</h2>
+                    <p>Query NEP-17 transfers plus NEP-11 balances and transfer history.</p>
+                    <pre data-label="JavaScript"><code>const address = "NZNos2WqTbu5oCgyfss9kUJgBXJqhuYAaj";
+const fromTimestampMs = Date.now() - (30 * 24 * 60 * 60 * 1000);
+
+const nep17Transfers = await tools.get_nep17_transfers({
+  address,
+  fromTimestampMs,
+  network: "testnet"
+});
+
+const nep11Balances = await tools.get_nep11_balances({
+  address,
+  network: "testnet"
+});
+
+const nep11Transfers = await tools.get_nep11_transfers({
+  address,
+  fromTimestampMs,
+  toTimestampMs: Date.now(),
+  network: "testnet"
+});
+
+console.log({ nep17Transfers, nep11Balances, nep11Transfers });</code></pre>
+                </section>
+
+                <section id="configure-local-signing">
+                    <h2>Configure local signing</h2>
+                    <div class="callout warning"><strong>Local signing only.</strong> The following examples can submit transactions. Use a new idempotency key for each intent and preserve it on retries. Your client must support <code>input_required</code> and obtain approval of the exact fingerprint. <a href="/docs/api#local-signing">Review the requirements</a>.</div>
+                    <p>For the write examples only, provision the signer outside MCP. Store it in an owner-only file with mode <code>0600</code> and use an independent request state key. Keep the state key stable across approval rounds.</p>
+                    <pre data-label="Local stdio environment"><code>export NEO_ENABLE_WRITES=true
+export NEO_SIGNER_WIF_FILE=/run/secrets/neo-signer-wif
+export NEO_WRITE_STATE_DIR=/var/lib/neo-mcp/write-operations
+export NEO_MCP_REQUEST_STATE_KEY="$(openssl rand -hex 32)"</code></pre>
+                </section>
+
+                <section id="transfer-assets">
+                    <h2>Transfer assets</h2>
+                    <p>Estimate fees first, then send a NEP-17 asset with explicit confirmation.</p>
+                    <pre data-label="JavaScript"><code>const NEO_HASH = "0xef4073a0f2b305a38ec4050e4d3d28bc40ea63f5";
 const fromAddress = "NZNos2WqTbu5oCgyfss9kUJgBXJqhuYAaj";
 const toAddress = "NYjzhdekseMYWvYpSoAeypqMiwMuEUDhKB";
 
@@ -212,58 +149,13 @@ const transfer = await tools.transfer_assets({
   network: "testnet"
 });
 
-console.log("Submitted transaction:", transfer.txid);</pre>
-                </div>
-            </div>
-        </div>
+console.log("Submitted transaction:", transfer.txid);</code></pre>
+                </section>
 
-        <div class="example-section">
-            <h2>Token and NFT Activity</h2>
-            <p>Query NEP-17 transfers plus NEP-11 balances and transfer history:</p>
-            
-            <div class="code-window">
-                <div class="code-header">
-                    <span class="code-lang">NEP-17 and NEP-11 Activity</span>
-                </div>
-                <button class="copy-btn" onclick="copyCode(this)">Copy</button>
-                <div class="code-content">
-                    <pre>const address = "NZNos2WqTbu5oCgyfss9kUJgBXJqhuYAaj";
-const fromTimestampMs = Date.now() - (30 * 24 * 60 * 60 * 1000);
-
-const nep17Transfers = await tools.get_nep17_transfers({
-  address,
-  fromTimestampMs,
-  network: "testnet"
-});
-
-const nep11Balances = await tools.get_nep11_balances({
-  address,
-  network: "testnet"
-});
-
-const nep11Transfers = await tools.get_nep11_transfers({
-  address,
-  fromTimestampMs,
-  toTimestampMs: Date.now(),
-  network: "testnet"
-});
-
-console.log({ nep17Transfers, nep11Balances, nep11Transfers });</pre>
-                </div>
-            </div>
-        </div>
-
-        <div class="example-section">
-            <h2>Claiming GAS</h2>
-            <p>Claiming GAS uses the configured signer, durable idempotency, and exact elicited approval:</p>
-            
-            <div class="code-window">
-                <div class="code-header">
-                    <span class="code-lang">Confirmed GAS Claim</span>
-                </div>
-                <button class="copy-btn" onclick="copyCode(this)">Copy</button>
-                <div class="code-content">
-                    <pre>const claim = await tools.claim_gas({
+                <section id="claim-gas">
+                    <h2>Claim GAS</h2>
+                    <p>Claiming GAS uses the configured signer, durable idempotency, and exact elicited approval.</p>
+                    <pre data-label="JavaScript"><code>const claim = await tools.claim_gas({
   idempotencyKey: "gas-claim-2026-07-11-001",
   network: "testnet"
 });
@@ -276,22 +168,13 @@ const receipt = await tools.wait_for_transaction({
   network: "testnet"
 });
 
-console.log("Claim receipt:", receipt);</pre>
-                </div>
-            </div>
-        </div>
+console.log("Claim receipt:", receipt);</code></pre>
+                </section>
 
-        <div class="example-section">
-            <h2>Complete Safe Transfer Flow</h2>
-            <p>A compact helper that estimates, confirms, submits, and waits for a transfer:</p>
-            
-            <div class="code-window">
-                <div class="code-header">
-                    <span class="code-lang">Transfer Helper</span>
-                </div>
-                <button class="copy-btn" onclick="copyCode(this)">Copy</button>
-                <div class="code-content">
-                    <pre>async function transferAndWait(tools, request) {
+                <section id="track-a-transfer">
+                    <h2>Track a transfer</h2>
+                    <p>After fee review and explicit approval, your client can wait for the transfer receipt.</p>
+                    <pre data-label="JavaScript"><code>async function transferAndWait(tools, request) {
   const fees = await tools.estimate_transfer_fees({
     fromAddress: request.fromAddress,
     toAddress: request.toAddress,
@@ -328,95 +211,44 @@ const result = await transferAndWait(tools, {
   network: "testnet"
 });
 
-console.log("Confirmed transfer:", result);</pre>
-                </div>
-            </div>
-        </div>
+console.log("Confirmed transfer:", result);</code></pre>
+                </section>
 
-        <div class="next-steps">
-            <h2>Next Steps</h2>
-            <div class="step-cards">
-                <a href="/examples/contracts" class="step-card">
-                    <h3>Smart Contract Interaction</h3>
-                    <p>Learn to interact with Neo N3 smart contracts</p>
-                </a>
-                <a href="/examples/explorer" class="step-card">
-                    <h3>Blockchain Explorer</h3>
-                    <p>Query blockchain data and transaction details</p>
-                </a>
-                <a href="/docs/api" class="step-card">
-                    <h3>Full API Reference</h3>
-                    <p>Complete documentation of all available tools</p>
-                </a>
-            </div>
+                <section id="next-steps">
+                    <h2>Next steps</h2>
+                    <div class="link-list">
+                        <a href="/examples/explorer">
+                            <h3>Explore the blockchain</h3>
+                            <p>Look up a block, check a transaction or review an address’s activity on Neo N3.</p>
+                        </a>
+                        <a href="/examples/contracts">
+                            <h3>Inspect a smart contract</h3>
+                            <p>Check a deployment, read a token symbol and estimate the cost of a call.</p>
+                        </a>
+                        <a href="/docs/api">
+                            <h3>API reference</h3>
+                            <p>Check chain support, request parameters and local signing requirements.</p>
+                        </a>
+                    </div>
+                </section>
+            </article>
         </div>
-    </div>
+    </main>
 
-    <!-- Footer -->
     <footer class="footer">
-        <div class="footer-container">
-            <div class="footer-grid">
-                <div>
-                    <div class="footer-brand">Neo MCP</div>
-                    <p class="footer-description">
-                        A focused MCP and HTTP integration surface for Neo N3 data, assets,
-                        wallets, transactions, and smart contracts.
-                    </p>
-                </div>
-                <div>
-                    <h4 class="footer-title">Product</h4>
-                    <div class="footer-links">
-                        <a href="/docs" class="footer-link">Documentation</a>
-                        <a href="/examples" class="footer-link">Examples</a>
-                        <a href="/changelog" class="footer-link">Changelog</a>
-                    </div>
-                </div>
-                <div>
-                    <h4 class="footer-title">Resources</h4>
-                    <div class="footer-links">
-                        <a href="https://docs.neo.org/" class="footer-link" target="_blank">Neo N3 Docs</a>
-                        <a href="https://modelcontextprotocol.io/" class="footer-link" target="_blank">MCP Protocol</a>
-                        <a href="https://www.npmjs.com/package/@r3e/neo-mcp" class="footer-link" target="_blank">NPM Package</a>
-                    </div>
-                </div>
-                <div>
-                    <h4 class="footer-title">Community</h4>
-                    <div class="footer-links">
-                        <a href="https://github.com/r3e-network/neo-mcp" class="footer-link" target="_blank">GitHub</a>
-                        <a href="https://github.com/r3e-network/neo-mcp/discussions" class="footer-link" target="_blank">Discussions</a>
-                        <a href="https://discord.gg/neo" class="footer-link" target="_blank">Discord</a>
-                    </div>
-                </div>
-            </div>
-            <div class="footer-bottom">
-                <p>© 2025 Neo MCP. Open source under MIT License.</p>
-                <p>Built with ❤️ for the Neo ecosystem</p>
-            </div>
+        <div class="wrap">
+            <nav class="footer-links" aria-label="More resources">
+                    <a href="/docs/getting-started">Get started</a>
+                    <a href="/docs/testing">Testing</a>
+                    <a href="/docs/deployment">Deployment</a>
+                    <a href="https://docs.neo.org/">Neo docs</a>
+                    <a href="https://modelcontextprotocol.io/">MCP protocol</a>
+                    <a href="https://www.npmjs.com/package/@r3e/neo-mcp">npm package</a>
+                    <a href="https://github.com/r3e-network/neo-mcp/discussions">Discussions</a>
+                    <a href="https://discord.gg/neo">Discord</a>
+            </nav>
+            <small>Neo MCP Server · R3E Network</small>
         </div>
     </footer>
-
-    <script>
-        // Navigation scroll effect
-        window.addEventListener('scroll', () => {
-            const nav = document.getElementById('nav');
-            if (window.scrollY > 50) {
-                nav.classList.add('scrolled');
-            } else {
-                nav.classList.remove('scrolled');
-            }
-        });
-
-        function copyCode(button) {
-            const codeBlock = button.nextElementSibling.querySelector('pre');
-            const text = codeBlock.textContent;
-            
-            navigator.clipboard.writeText(text).then(() => {
-                button.textContent = 'Copied!';
-                setTimeout(() => {
-                    button.textContent = 'Copy';
-                }, 2000);
-            });
-        }
-    </script>
 </body>
 </html>

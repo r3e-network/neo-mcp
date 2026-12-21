@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { listPublicTools } from '../src/registry/tool-registry';
 
 describe('documentation surface', () => {
   const repoRoot = path.resolve(__dirname, '..');
@@ -16,13 +17,13 @@ describe('documentation surface', () => {
     expect(websiteApiDoc).not.toContain('#contract-resources');
   });
 
-  test('website API docs document the chain parameter and the read-only MCP surface', () => {
+  test('website API docs document the chain parameter and the default MCP surface', () => {
     const websiteApiDoc = fs.readFileSync(path.join(repoRoot, 'website/docs/api.html'), 'utf8');
 
     expect(websiteApiDoc).toContain('id="chains"');
     expect(websiteApiDoc).toContain('"chain": "n3"');
     expect(websiteApiDoc).toContain('build_contract_call');
-    expect(websiteApiDoc).toContain('none of the 56 default tools holds a private key');
+    expect(websiteApiDoc).toContain('never hold private keys, sign or broadcast transactions');
     expect(websiteApiDoc).toContain('analyze_address');
     expect(websiteApiDoc).toContain('analyze_account_graph');
     expect(websiteApiDoc).toContain('analyze_consensus_health');
@@ -45,6 +46,15 @@ describe('documentation surface', () => {
     expect(toolsTableEnd).toBeGreaterThan(toolsTableStart);
 
     const registeredToolsSection = websiteApiDoc.slice(toolsTableStart, toolsTableEnd);
+    // Compare with the same registry the server uses, so additions and new chains stay visible.
+    const rows = Array.from(
+      registeredToolsSection.matchAll(/<tr><td>[^<]+<\/td><td><code>([^<]+)<\/code><\/td><td>([^<]+)<\/td>/g),
+      ([, name, chains]) => ({ name, chains: chains.match(/n3|neox/g) ?? [] }),
+    );
+    const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
+    const registry = listPublicTools().map(({ name, chains }) => ({ name, chains }));
+    expect(rows.sort(byName)).toEqual(registry.sort(byName));
+
     for (const signingTool of ['transfer_assets', 'invoke_contract_write', 'claim_gas', 'deploy_contract']) {
       expect(registeredToolsSection).not.toContain(signingTool);
     }
@@ -72,6 +82,7 @@ describe('documentation surface', () => {
 
     for (const relativePath of pages) {
       const content = fs.readFileSync(path.join(repoRoot, relativePath), 'utf8');
+      expect(content).not.toMatch(/\b(?:25|49|50|56) (?:default |public |focused |non-custodial )?(?:MCP )?tools/i);
       expect(content).not.toContain('34 tools');
       expect(content).not.toContain('34+ tools');
       expect(content).not.toContain('9 resources');

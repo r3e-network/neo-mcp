@@ -2,125 +2,60 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Smart Contract Interaction - Neo MCP Examples</title>
-    <meta name="description" content="Learn to inspect, invoke, estimate, and deploy Neo N3 smart contracts safely with the Neo MCP Server.">
-    <meta name="keywords" content="neo, blockchain, mcp, smart contracts, examples">
-    
-    <!-- Favicon -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="color-scheme" content="light dark">
+    <title>Smart contracts · Neo MCP</title>
+    <meta name="description" content="Inspect a deployment and call a read-only method on Neo N3. Local signing is optional.">
+    <meta property="og:title" content="Smart contracts · Neo MCP">
+    <meta property="og:description" content="Inspect a deployment and call a read-only method on Neo N3. Local signing is optional.">
+    <meta property="og:type" content="website">
     <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
-    
-    <!-- Fonts -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-    
-    <!-- Modern Theme -->
-    <link rel="stylesheet" href="/assets/css/modern-theme.css">
-    
-    <style>
-        .breadcrumb {
-            color: var(--text-secondary);
-            margin-bottom: var(--spacing-lg);
-        }
-        
-        .breadcrumb a {
-            color: var(--primary);
-            text-decoration: none;
-        }
-        
-        .example-section {
-            margin-bottom: var(--spacing-3xl);
-        }
-        
-        .example-section h2 {
-            font-family: var(--font-heading);
-            font-size: 1.75rem;
-            font-weight: 600;
-            margin-bottom: var(--spacing-lg);
-            color: var(--text-primary);
-        }
-        
-        .next-steps {
-            margin-top: var(--spacing-3xl);
-            text-align: center;
-        }
-        
-        .step-cards {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-            gap: var(--spacing-lg);
-            margin-top: var(--spacing-xl);
-        }
-        
-        .step-card {
-            background: var(--bg-card);
-            padding: var(--spacing-xl);
-            border-radius: var(--radius-lg);
-            border: 1px solid var(--border-primary);
-            text-decoration: none;
-            color: inherit;
-            transition: var(--transition);
-        }
-        
-        .step-card:hover {
-            transform: translateY(-4px);
-            box-shadow: var(--shadow-lg);
-            border-color: var(--primary);
-        }
-        
-        .step-card h3 {
-            font-family: var(--font-heading);
-            font-size: 1.2rem;
-            font-weight: 600;
-            margin-bottom: var(--spacing-sm);
-            color: var(--text-primary);
-        }
-        
-        .step-card p {
-            color: var(--text-secondary);
-            margin: 0;
-        }
-    </style>
+    <link rel="stylesheet" href="/assets/css/modern-theme.css?v=2">
+    <script src="/assets/js/site.js?v=2" defer></script>
 </head>
 <body>
-    <!-- Navigation -->
-    <nav class="nav" id="nav">
-        <div class="nav-container">
-            <a href="/" class="nav-logo">Neo MCP</a>
-            <div class="nav-menu">
-                <a href="/" class="nav-link">Home</a>
-                <a href="/#features" class="nav-link">Features</a>
-                <a href="/docs" class="nav-link">Docs</a>
-                <a href="/examples" class="nav-link active">Examples</a>
-                <a href="https://github.com/r3e-network/neo-mcp" class="btn btn-primary" target="_blank">Get Started</a>
-            </div>
-        </div>
-    </nav>
-
-    <div class="page-container">
-        <div class="breadcrumb">
-            <a href="/examples">Examples</a> > Smart Contract Interaction
-        </div>
-        
-        <header style="text-align: center; margin-bottom: 3rem;">
-            <h1 class="section-title">Smart Contract Interaction</h1>
-            <p class="section-subtitle">
-                Inspect live contracts, run read calls, estimate fees, and execute confirmed writes
-            </p>
-        </header>
-
-        <div class="example-section">
-            <h2>Contract Discovery</h2>
-            <p>Resolve a contract from its script hash and inspect the manifest reported by the live network:</p>
-
-            <div class="code-window">
-                <div class="code-header">
-                    <span class="code-lang">Live Contract Metadata</span>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="site-header">
+        <div class="wrap">
+            <nav class="site-nav" id="nav" aria-label="Main">
+                <a class="brand" href="/"><img src="/assets/favicon.svg" alt="" width="25" height="25">Neo MCP</a>
+                <button type="button" class="menu-toggle" aria-controls="site-links" aria-expanded="false" hidden>Menu</button>
+                <div class="site-links" id="site-links">
+                    <a href="/docs">Docs</a>
+                    <a href="/docs/api">API</a>
+                    <a href="/examples" aria-current="true">Examples</a>
+                    <a href="/changelog">Changelog</a>
+                    <a href="https://github.com/r3e-network/neo-mcp">GitHub</a>
                 </div>
-                <button class="copy-btn" onclick="copyCode(this)">Copy</button>
-                <div class="code-content">
-                    <pre>const GAS_HASH = "0xd2a4cff31913016155e38e474a2c06d08be276cf";
+            </nav>
+        </div>
+    </header>
+
+    <main id="main" class="wrap" tabindex="-1">
+        <header class="page-intro">
+            <nav class="breadcrumb" aria-label="Breadcrumb"><a href="/examples">Examples</a></nav>
+            <h1>Smart contracts</h1>
+            <p class="lead">Inspect a deployment and call a read-only method on Neo N3. Local signing is optional.</p>
+        </header>
+        <div class="reading-layout">
+            <details class="contents">
+                <summary>On this page</summary>
+                <nav aria-label="On this page">
+                    <a href="#find-a-contract">Find a contract</a>
+                    <a href="#read-a-method">Read a method</a>
+                    <a href="#estimate-fees">Estimate fees</a>
+                    <a href="#submit-a-contract-write">Submit a contract write</a>
+                    <a href="#deploy-a-contract">Deploy a contract</a>
+                    <a href="#next-steps">Next steps</a>
+                </nav>
+            </details>
+            <article class="guide">
+                <div class="callout">These snippets use a client-side <code>tools</code> wrapper that sends <a href="/docs/api#mcp-format">MCP tool calls</a> and returns decoded results. Run snippets separately. Replace example addresses and environment values with your own.</div>
+
+                <section id="find-a-contract">
+                    <h2>Find a contract</h2>
+                    <p>Resolve a contract from its script hash and inspect the manifest reported by the live network.</p>
+                    <pre data-label="JavaScript"><code>const GAS_HASH = "0xd2a4cff31913016155e38e474a2c06d08be276cf";
 
 const contractInfo = await tools.get_contract_info({
   chain: "n3",
@@ -134,22 +69,13 @@ const contractStatus = await tools.get_contract_status({
 });
 
 console.log("Manifest:", contractInfo.status.contractState.manifest);
-console.log("Deployment status:", contractStatus);</pre>
-                </div>
-            </div>
-        </div>
+console.log("Deployment status:", contractStatus);</code></pre>
+                </section>
 
-        <div class="example-section">
-            <h2>Read-Only Invocation</h2>
-            <p>Call methods without a wallet when the operation does not change chain state:</p>
-
-            <div class="code-window">
-                <div class="code-header">
-                    <span class="code-lang">Native GAS Contract</span>
-                </div>
-                <button class="copy-btn" onclick="copyCode(this)">Copy</button>
-                <div class="code-content">
-                    <pre>const GAS_HASH = "0xd2a4cff31913016155e38e474a2c06d08be276cf";
+                <section id="read-a-method">
+                    <h2>Read a method</h2>
+                    <p>Call methods without a wallet when the operation does not change chain state.</p>
+                    <pre data-label="JavaScript"><code>const GAS_HASH = "0xd2a4cff31913016155e38e474a2c06d08be276cf";
 
 const symbol = await tools.call_contract({
   chain: "n3",
@@ -167,22 +93,13 @@ const decimals = await tools.call_contract({
   network: "mainnet"
 });
 
-console.log({ symbol, decimals });</pre>
-                </div>
-            </div>
-        </div>
+console.log({ symbol, decimals });</code></pre>
+                </section>
 
-        <div class="example-section">
-            <h2>Fee Estimation</h2>
-            <p>Estimate an invocation with the exact signer, contract, operation, and arguments you intend to use:</p>
-
-            <div class="code-window">
-                <div class="code-header">
-                    <span class="code-lang">Invocation Preflight</span>
-                </div>
-                <button class="copy-btn" onclick="copyCode(this)">Copy</button>
-                <div class="code-content">
-                    <pre>const contractHash = process.env.NEO_CONTRACT_HASH;
+                <section id="estimate-fees">
+                    <h2>Estimate fees</h2>
+                    <p>Set <code>NEO_CONTRACT_HASH</code> to your testnet contract. Match the signer, operation and arguments to the contract’s manifest.</p>
+                    <pre data-label="JavaScript"><code>const contractHash = process.env.NEO_CONTRACT_HASH;
 
 const fees = await tools.estimate_invoke_fees({
   signerAddress: "NZNos2WqTbu5oCgyfss9kUJgBXJqhuYAaj",
@@ -195,22 +112,14 @@ const fees = await tools.estimate_invoke_fees({
 console.log("Exact system fee (datos):", fees.systemFeeDatos);
 console.log("Exact network fee (datos):", fees.networkFeeDatos);
 console.log("Formatted system fee (GAS):", fees.systemFeeGas);
-console.log("Formatted network fee (GAS):", fees.networkFeeGas);</pre>
-                </div>
-            </div>
-        </div>
+console.log("Formatted network fee (GAS):", fees.networkFeeGas);</code></pre>
+                </section>
 
-        <div class="example-section">
-            <h2>Confirmed Contract Write</h2>
-            <p>Write calls require an explicit network, an <code>idempotencyKey</code>, a server-side signer key, and acceptance of the exact intent fingerprint returned through the MCP 2026-07-28 <code>input_required</code> flow:</p>
-
-            <div class="code-window">
-                <div class="code-header">
-                    <span class="code-lang">Write and Confirm</span>
-                </div>
-                <button class="copy-btn" onclick="copyCode(this)">Copy</button>
-                <div class="code-content">
-                    <pre>const contractHash = process.env.NEO_CONTRACT_HASH;
+                <section id="submit-a-contract-write">
+                    <h2>Submit a contract write</h2>
+                    <div class="callout warning"><strong>Local signing only.</strong> The following examples can submit transactions. Use a new idempotency key for each intent and preserve it on retries. Your client must support <code>input_required</code> and obtain approval of the exact fingerprint. <a href="/docs/api#local-signing">Review the requirements</a>.</div>
+                    <p>Use your testnet contract’s hash and method signature. Your client must show the exact intent fingerprint for approval before the server can sign.</p>
+                    <pre data-label="JavaScript"><code>const contractHash = process.env.NEO_CONTRACT_HASH;
 
 const writeResult = await tools.invoke_contract_write({
   idempotencyKey: "contract-message-2026-07-11-001",
@@ -228,22 +137,13 @@ const receipt = await tools.wait_for_transaction({
   network: "testnet"
 });
 
-console.log("Confirmed transaction:", receipt);</pre>
-                </div>
-            </div>
-        </div>
+console.log("Confirmed transaction:", receipt);</code></pre>
+                </section>
 
-        <div class="example-section">
-            <h2>Contract Deployment</h2>
-            <p>Deploy a complete compiler-produced serialized NEF artifact and manifest only after reviewing both files. Raw VM bytecode is not accepted.</p>
-
-            <div class="code-window">
-                <div class="code-header">
-                    <span class="code-lang">Confirmed Deployment</span>
-                </div>
-                <button class="copy-btn" onclick="copyCode(this)">Copy</button>
-                <div class="code-content">
-                    <pre>const deployment = await tools.deploy_contract({
+                <section id="deploy-a-contract">
+                    <h2>Deploy a contract</h2>
+                    <p>Deploy a complete compiler-produced serialized NEF artifact and manifest only after reviewing both files. Raw VM bytecode is not accepted.</p>
+                    <pre data-label="JavaScript"><code>const deployment = await tools.deploy_contract({
   idempotencyKey: "deployment-2026-07-11-001",
   nef: {
     encoding: "base64",
@@ -260,95 +160,44 @@ const receipt = await tools.wait_for_transaction({
 });
 
 console.log("Contract hash:", deployment.contractHash);
-console.log("Deployment receipt:", receipt);</pre>
-                </div>
-            </div>
-        </div>
+console.log("Deployment receipt:", receipt);</code></pre>
+                </section>
 
-        <div class="next-steps">
-            <h2>Next Steps</h2>
-            <div class="step-cards">
-                <a href="/examples/wallet" class="step-card">
-                    <h3>Wallet Operations</h3>
-                    <p>Learn wallet management and asset transfers</p>
-                </a>
-                <a href="/examples/explorer" class="step-card">
-                    <h3>Blockchain Explorer</h3>
-                    <p>Query blockchain data and transaction details</p>
-                </a>
-                <a href="/docs/api" class="step-card">
-                    <h3>Full API Reference</h3>
-                    <p>Complete documentation of all available tools</p>
-                </a>
-            </div>
+                <section id="next-steps">
+                    <h2>Next steps</h2>
+                    <div class="link-list">
+                        <a href="/examples/explorer">
+                            <h3>Explore the blockchain</h3>
+                            <p>Look up a block, check a transaction or review an address’s activity on Neo N3.</p>
+                        </a>
+                        <a href="/examples/wallet">
+                            <h3>Check wallet balances</h3>
+                            <p>Read a balance and claimable GAS. See what a local signer needs for a transfer.</p>
+                        </a>
+                        <a href="/docs/api">
+                            <h3>API reference</h3>
+                            <p>Check chain support, request parameters and local signing requirements.</p>
+                        </a>
+                    </div>
+                </section>
+            </article>
         </div>
-    </div>
+    </main>
 
-    <!-- Footer -->
     <footer class="footer">
-        <div class="footer-container">
-            <div class="footer-grid">
-                <div>
-                    <div class="footer-brand">Neo MCP</div>
-                    <p class="footer-description">
-                        A focused MCP and HTTP integration surface for Neo N3 data, assets,
-                        wallets, transactions, and smart contracts.
-                    </p>
-                </div>
-                <div>
-                    <h4 class="footer-title">Product</h4>
-                    <div class="footer-links">
-                        <a href="/docs" class="footer-link">Documentation</a>
-                        <a href="/examples" class="footer-link">Examples</a>
-                        <a href="/changelog" class="footer-link">Changelog</a>
-                    </div>
-                </div>
-                <div>
-                    <h4 class="footer-title">Resources</h4>
-                    <div class="footer-links">
-                        <a href="https://docs.neo.org/" class="footer-link" target="_blank">Neo N3 Docs</a>
-                        <a href="https://modelcontextprotocol.io/" class="footer-link" target="_blank">MCP Protocol</a>
-                        <a href="https://www.npmjs.com/package/@r3e/neo-mcp" class="footer-link" target="_blank">NPM Package</a>
-                    </div>
-                </div>
-                <div>
-                    <h4 class="footer-title">Community</h4>
-                    <div class="footer-links">
-                        <a href="https://github.com/r3e-network/neo-mcp" class="footer-link" target="_blank">GitHub</a>
-                        <a href="https://github.com/r3e-network/neo-mcp/discussions" class="footer-link" target="_blank">Discussions</a>
-                        <a href="https://discord.gg/neo" class="footer-link" target="_blank">Discord</a>
-                    </div>
-                </div>
-            </div>
-            <div class="footer-bottom">
-                <p>© 2025 Neo MCP. Open source under MIT License.</p>
-                <p>Built with ❤️ for the Neo ecosystem</p>
-            </div>
+        <div class="wrap">
+            <nav class="footer-links" aria-label="More resources">
+                    <a href="/docs/getting-started">Get started</a>
+                    <a href="/docs/testing">Testing</a>
+                    <a href="/docs/deployment">Deployment</a>
+                    <a href="https://docs.neo.org/">Neo docs</a>
+                    <a href="https://modelcontextprotocol.io/">MCP protocol</a>
+                    <a href="https://www.npmjs.com/package/@r3e/neo-mcp">npm package</a>
+                    <a href="https://github.com/r3e-network/neo-mcp/discussions">Discussions</a>
+                    <a href="https://discord.gg/neo">Discord</a>
+            </nav>
+            <small>Neo MCP Server · R3E Network</small>
         </div>
     </footer>
-
-    <script>
-        // Navigation scroll effect
-        window.addEventListener('scroll', () => {
-            const nav = document.getElementById('nav');
-            if (window.scrollY > 50) {
-                nav.classList.add('scrolled');
-            } else {
-                nav.classList.remove('scrolled');
-            }
-        });
-
-        function copyCode(button) {
-            const codeBlock = button.nextElementSibling.querySelector('pre');
-            const text = codeBlock.textContent;
-            
-            navigator.clipboard.writeText(text).then(() => {
-                button.textContent = 'Copied!';
-                setTimeout(() => {
-                    button.textContent = 'Copy';
-                }, 2000);
-            });
-        }
-    </script>
 </body>
 </html>

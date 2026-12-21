@@ -2,832 +2,125 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="color-scheme" content="light dark">
     <title>Neo MCP Server</title>
-    <meta name="description" content="A Neo MCP server with 25 tools, 4 resources, hardened HTTP access, wallet persistence, and generic smart-contract discovery.">
-    <meta name="keywords" content="neo n3, blockchain, mcp, development, smart contracts, defi, enterprise">
-    
-    <!-- Open Graph -->
+    <meta name="description" content="Connect an MCP client to Neo N3 and Neo X. Read blockchain data, inspect contracts and prepare unsigned transactions.">
     <meta property="og:title" content="Neo MCP Server">
-    <meta property="og:description" content="Connect MCP clients and HTTP integrations to Neo N3 blockchain, asset, wallet, and contract operations.">
+    <meta property="og:description" content="Connect an MCP client to Neo N3 and Neo X. Read blockchain data, inspect contracts and prepare unsigned transactions.">
     <meta property="og:type" content="website">
     <meta property="og:url" content="https://neo-n3-mcp.netlify.app">
-    
-    <!-- Favicon -->
     <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
-    
-    <!-- Fonts -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-    
-    <!-- Modern Theme -->
-    <link rel="stylesheet" href="/assets/css/modern-theme.css">
-    
-    <style>
-        /* Homepage-specific styles only */
-        .hero {
-            min-height: 100vh;
-            display: flex;
-            align-items: center;
-            position: relative;
-            background: linear-gradient(135deg, var(--bg-primary) 0%, var(--bg-secondary) 100%);
-            overflow: hidden;
-        }
-
-        .hero::before {
-            content: '';
-            position: absolute;
-            top: 0;
-            left: 0;
-            right: 0;
-            bottom: 0;
-            background: 
-                radial-gradient(circle at 20% 80%, rgba(99, 102, 241, 0.1) 0%, transparent 50%),
-                radial-gradient(circle at 80% 20%, rgba(6, 182, 212, 0.08) 0%, transparent 50%),
-                radial-gradient(circle at 40% 40%, rgba(16, 185, 129, 0.06) 0%, transparent 50%);
-            animation: float 20s ease-in-out infinite;
-        }
-
-        @keyframes float {
-            0%, 100% { transform: scale(1) rotate(0deg); }
-            50% { transform: scale(1.1) rotate(1deg); }
-        }
-
-        .hero-container {
-            max-width: 1200px;
-            margin: 0 auto;
-            padding: 0 2rem;
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 4rem;
-            align-items: center;
-            position: relative;
-            z-index: 2;
-        }
-
-        .hero-content {
-            animation: fadeInUp 1s ease 0.2s both;
-        }
-
-        .hero-badge {
-            display: inline-flex;
-            align-items: center;
-            gap: 0.5rem;
-            background: var(--bg-glass);
-            border: 1px solid var(--border-primary);
-            padding: 0.5rem 1rem;
-            border-radius: var(--radius-full);
-            font-size: 0.875rem;
-            font-weight: 500;
-            margin-bottom: 2rem;
-            backdrop-filter: blur(10px);
-        }
-
-        .hero-badge::before {
-            content: '🚀';
-            font-size: 1rem;
-        }
-
-        .hero-title {
-            font-family: var(--font-heading);
-            font-size: clamp(3rem, 8vw, 5rem);
-            font-weight: 800;
-            line-height: 1.1;
-            margin-bottom: 1.5rem;
-            background: linear-gradient(135deg, var(--text-primary) 0%, var(--primary) 100%);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-            background-clip: text;
-        }
-
-        .hero-subtitle {
-            font-size: 1.25rem;
-            color: var(--text-secondary);
-            margin-bottom: 2rem;
-            line-height: 1.6;
-        }
-
-        .hero-actions {
-            display: flex;
-            gap: 1rem;
-            margin-bottom: 3rem;
-        }
-
-        .hero-stats {
-            display: flex;
-            gap: 2rem;
-        }
-
-        .stat {
-            text-align: center;
-        }
-
-        .stat-number {
-            font-family: var(--font-heading);
-            font-size: 2rem;
-            font-weight: 800;
-            color: var(--primary);
-            display: block;
-        }
-
-        .stat-label {
-            font-size: 0.875rem;
-            color: var(--text-secondary);
-            font-weight: 500;
-        }
-
-        .hero-visual {
-            position: relative;
-            animation: fadeInRight 1s ease 0.4s both;
-        }
-
-        .code-line {
-            margin-bottom: 0.5rem;
-            animation: typewriter 0.8s ease both;
-        }
-
-        .code-line:nth-child(2) { animation-delay: 0.5s; }
-        .code-line:nth-child(3) { animation-delay: 1s; }
-        .code-line:nth-child(4) { animation-delay: 1.5s; }
-
-        @keyframes typewriter {
-            from { opacity: 0; transform: translateX(-10px); }
-            to { opacity: 1; transform: translateX(0); }
-        }
-
-        .code-prompt { color: var(--accent); }
-        .code-command { color: var(--warning); }
-        .code-output { color: var(--text-secondary); }
-        .code-success { color: var(--accent); }
-
-        /* Features Section */
-        .features {
-            padding: 8rem 0;
-            background: var(--bg-secondary);
-        }
-
-        .features-container {
-            max-width: 1200px;
-            margin: 0 auto;
-            padding: 0 2rem;
-        }
-
-        .section-header {
-            text-align: center;
-            margin-bottom: 4rem;
-        }
-
-        .features-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(350px, 1fr));
-            gap: 2rem;
-        }
-
-        .feature-card {
-            background: var(--bg-card);
-            border: 1px solid var(--border-primary);
-            border-radius: var(--radius-lg);
-            padding: 2rem;
-            transition: var(--transition);
-            backdrop-filter: blur(10px);
-            animation: fadeInUp 0.6s ease both;
-        }
-
-        .feature-card:nth-child(1) { animation-delay: 0.1s; }
-        .feature-card:nth-child(2) { animation-delay: 0.2s; }
-        .feature-card:nth-child(3) { animation-delay: 0.3s; }
-        .feature-card:nth-child(4) { animation-delay: 0.4s; }
-        .feature-card:nth-child(5) { animation-delay: 0.5s; }
-        .feature-card:nth-child(6) { animation-delay: 0.6s; }
-
-        .feature-card:hover {
-            transform: translateY(-4px);
-            border-color: var(--primary);
-            box-shadow: var(--shadow-md);
-        }
-
-        .feature-icon {
-            width: 60px;
-            height: 60px;
-            background: linear-gradient(135deg, var(--primary), var(--primary-dark));
-            border-radius: var(--radius-md);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 1.5rem;
-            margin-bottom: 1.5rem;
-        }
-
-        .feature-title {
-            font-family: var(--font-heading);
-            font-size: 1.25rem;
-            font-weight: 600;
-            margin-bottom: 1rem;
-            color: var(--text-primary);
-        }
-
-        .feature-description {
-            color: var(--text-secondary);
-            line-height: 1.6;
-            margin-bottom: 1.5rem;
-        }
-
-        .feature-tags {
-            display: flex;
-            gap: 0.5rem;
-            flex-wrap: wrap;
-        }
-
-        .feature-tag {
-            background: rgba(99, 102, 241, 0.1);
-            color: var(--primary);
-            padding: 0.25rem 0.75rem;
-            border-radius: var(--radius-full);
-            font-size: 0.75rem;
-            font-weight: 500;
-        }
-
-        /* Examples Section */
-        .examples {
-            padding: 8rem 0;
-            background: var(--bg-primary);
-        }
-
-        .examples-container {
-            max-width: 1200px;
-            margin: 0 auto;
-            padding: 0 2rem;
-        }
-
-        .examples-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
-            gap: 2rem;
-        }
-
-        .example-card {
-            background: var(--bg-card);
-            border: 1px solid var(--border-primary);
-            border-radius: var(--radius-lg);
-            overflow: hidden;
-            transition: var(--transition);
-            backdrop-filter: blur(10px);
-            animation: fadeInUp 0.6s ease both;
-        }
-
-        .example-card:nth-child(1) { animation-delay: 0.1s; }
-        .example-card:nth-child(2) { animation-delay: 0.2s; }
-        .example-card:nth-child(3) { animation-delay: 0.3s; }
-        .example-card:nth-child(4) { animation-delay: 0.4s; }
-
-        .example-card:hover {
-            transform: translateY(-4px);
-            border-color: var(--primary);
-            box-shadow: var(--shadow-md);
-        }
-
-        .example-header {
-            padding: 2rem;
-            border-bottom: 1px solid var(--border-secondary);
-        }
-
-        .example-badge {
-            display: inline-block;
-            background: var(--primary);
-            color: white;
-            padding: 0.25rem 0.75rem;
-            border-radius: var(--radius-sm);
-            font-size: 0.75rem;
-            font-weight: 600;
-            margin-bottom: 1rem;
-        }
-
-        .example-title {
-            font-family: var(--font-heading);
-            font-size: 1.25rem;
-            font-weight: 600;
-            margin-bottom: 0.5rem;
-            color: var(--text-primary);
-        }
-
-        .example-description {
-            color: var(--text-secondary);
-            line-height: 1.6;
-        }
-
-        .example-content {
-            padding: 2rem;
-        }
-
-        /* CTA Section */
-        .cta {
-            padding: 8rem 0;
-            background: linear-gradient(135deg, var(--bg-secondary) 0%, var(--bg-tertiary) 100%);
-            text-align: center;
-        }
-
-        .cta-container {
-            max-width: 800px;
-            margin: 0 auto;
-            padding: 0 2rem;
-        }
-
-        .cta-title {
-            font-family: var(--font-heading);
-            font-size: clamp(2rem, 5vw, 3rem);
-            font-weight: 700;
-            margin-bottom: 1rem;
-            color: var(--text-primary);
-        }
-
-        .cta-description {
-            font-size: 1.25rem;
-            color: var(--text-secondary);
-            margin-bottom: 3rem;
-            line-height: 1.6;
-        }
-
-        .install-command {
-            background: var(--bg-tertiary);
-            border: 1px solid var(--border-primary);
-            border-radius: var(--radius-lg);
-            padding: 2rem;
-            margin: 2rem 0;
-            position: relative;
-        }
-
-        .install-header {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            margin-bottom: 1rem;
-        }
-
-        .install-title {
-            font-family: var(--font-heading);
-            font-weight: 600;
-            color: var(--text-primary);
-        }
-
-        .copy-btn {
-            background: var(--bg-glass);
-            border: 1px solid var(--border-primary);
-            color: var(--text-secondary);
-            padding: 0.5rem 1rem;
-            border-radius: var(--radius-sm);
-            cursor: pointer;
-            transition: var(--transition);
-            font-size: 0.875rem;
-        }
-
-        .copy-btn:hover {
-            background: var(--primary);
-            color: white;
-        }
-
-        .install-code {
-            font-family: var(--font-mono);
-            font-size: 1rem;
-            color: var(--text-primary);
-            background: var(--bg-primary);
-            padding: 1rem;
-            border-radius: var(--radius-md);
-            border: 1px solid var(--border-secondary);
-        }
-
-        /* Responsive */
-        @media (max-width: 768px) {
-            .hero-container {
-                grid-template-columns: 1fr;
-                gap: 2rem;
-                text-align: center;
-            }
-            
-            .hero-stats {
-                justify-content: center;
-            }
-            
-            .hero-actions {
-                justify-content: center;
-                flex-wrap: wrap;
-            }
-            
-            .features-grid {
-                grid-template-columns: 1fr;
-            }
-            
-            .examples-grid {
-                grid-template-columns: 1fr;
-            }
-        }
-    </style>
+    <link rel="stylesheet" href="/assets/css/modern-theme.css?v=2">
+    <script src="/assets/js/site.js?v=2" defer></script>
 </head>
 <body>
-    <!-- Navigation -->
-    <nav class="nav" id="nav">
-        <div class="nav-container">
-            <a href="/" class="nav-logo">Neo MCP</a>
-            <div class="nav-menu">
-                <a href="/#features" class="nav-link">Features</a>
-                <a href="/examples" class="nav-link">Examples</a>
-                <a href="/docs" class="nav-link">Documentation</a>
-                <a href="https://github.com/r3e-network/neo-mcp" class="btn btn-primary" target="_blank">Get Started</a>
-            </div>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="site-header">
+        <div class="wrap">
+            <nav class="site-nav" id="nav" aria-label="Main">
+                <a class="brand" href="/" aria-current="page"><img src="/assets/favicon.svg" alt="" width="25" height="25">Neo MCP</a>
+                <button type="button" class="menu-toggle" aria-controls="site-links" aria-expanded="false" hidden>Menu</button>
+                <div class="site-links" id="site-links">
+                    <a href="/docs">Docs</a>
+                    <a href="/docs/api">API</a>
+                    <a href="/examples">Examples</a>
+                    <a href="/changelog">Changelog</a>
+                    <a href="https://github.com/r3e-network/neo-mcp">GitHub</a>
+                </div>
+            </nav>
         </div>
-    </nav>
+    </header>
 
-    <!-- Hero Section -->
-    <section class="hero">
-        <div class="hero-container">
-            <div class="hero-content">
-                <div class="hero-badge">Neo N3 for MCP and HTTP clients</div>
-                <h1 class="hero-title">Neo MCP Server</h1>
-                <p class="hero-subtitle">
-                    Use 49 focused tools for blockchain data, assets, wallets, transaction workflows,
-                    and contracts resolved by verified script hash, address, or live metadata.
-                </p>
-                
-                <div class="hero-actions">
-                    <a href="https://github.com/r3e-network/neo-mcp" class="btn btn-primary btn-large" target="_blank">
-                        🚀 Get Started
-                    </a>
-                    <a href="/docs" class="btn btn-secondary btn-large">
-                        📚 Documentation
-                    </a>
+    <main id="main" class="wrap" tabindex="-1">
+        <section class="hero" aria-labelledby="title">
+            <div>
+                <h1 id="title">Neo MCP Server</h1>
+                <p class="lead">Connect your AI client to Neo N3 and Neo X. Look up a block, inspect a contract or prepare an unsigned transaction.</p>
+                <div class="actions">
+                    <a class="button" href="/docs/getting-started">Get started</a>
+                    <a class="button secondary" href="/docs/api">API reference</a>
                 </div>
-                
-                <div class="hero-stats">
-                    <div class="stat">
-                        <span class="stat-number">49</span>
-                        <span class="stat-label">Tools</span>
-                    </div>
-                    <div class="stat">
-                        <span class="stat-number">4</span>
-                        <span class="stat-label">Resources</span>
-                    </div>
-                    <div class="stat">
-                        <span class="stat-number">400+</span>
-                        <span class="stat-label">Tests</span>
-                    </div>
-                    <div class="stat">
-                        <span class="stat-number">0</span>
-                        <span class="stat-label">CVEs</span>
-                    </div>
-                </div>
+                <p class="annotation">Node.js 22 or later · MCP 2026-07-28</p>
             </div>
-            
-            <div class="hero-visual">
-                <div class="code-window">
-                    <div class="code-header">
-                        <div class="code-dot"></div>
-                        <div class="code-dot"></div>
-                        <div class="code-dot"></div>
-                    </div>
-                    <div class="code-body">
-                        <div class="code-line">
-                            <span class="code-prompt">$</span>
-                            <span class="code-command"> npx -y @r3e/neo-mcp</span>
-                        </div>
-                        <div class="code-line">
-                            <span class="code-output">✓ Neo MCP Server started</span>
-                        </div>
-                        <div class="code-line">
-                            <span class="code-prompt">$</span>
-                            <span class="code-command"> configure your MCP client transport</span>
-                        </div>
-                        <div class="code-line">
-                            <span class="code-success">✓ 49 tools and 4 resources available</span>
-                        </div>
-                    </div>
-                </div>
+            <div class="hero-demo">
+                <h2>Read the latest block height</h2>
+                <pre data-label="tools/call parameters"><code>{
+  "name": <span class="value">"get_block_height"</span>,
+  "arguments": {
+    "chain": <span class="value">"n3"</span>,
+    "network": <span class="value">"testnet"</span>
+  }
+}</code></pre>
+                <p class="annotation">This read uses the Neo N3 testnet. You don’t need a wallet.</p>
             </div>
-        </div>
-    </section>
-
-    <!-- Features Section -->
-    <section class="features" id="features">
-        <div class="features-container">
-            <div class="section-header">
-                <h2 class="section-title">Powerful Features</h2>
-                <p class="section-subtitle">
-                    A tested integration surface for Neo N3 applications and automation
-                </p>
+        </section>
+        <section class="feature-row" id="quick-start">
+            <div>
+                <h2>Run it locally</h2>
+                <p>Launch Neo MCP over standard input and output. Your client sends requests to the process.</p>
             </div>
-            
-            <div class="features-grid">
-                <div class="feature-card">
-                    <div class="feature-icon">🔗</div>
-                    <h3 class="feature-title">Blockchain and Asset Tools</h3>
-                    <p class="feature-description">
-                        Query blocks, transactions, application logs, balances, NEP-17 transfers,
-                        NEP-11 holdings, fees, and confirmation state through 49 focused tools.
-                    </p>
-                    <div class="feature-tags">
-                        <span class="feature-tag">49 Tools</span>
-                        <span class="feature-tag">4 Resources</span>
-                        <span class="feature-tag">Bounded RPC</span>
-                    </div>
-                </div>
-                
-                <div class="feature-card">
-                    <div class="feature-icon">🔐</div>
-                    <h3 class="feature-title">Hardened HTTP and Wallets</h3>
-                    <p class="feature-description">
-                        Loopback-first HTTP, bearer authentication, exact CORS allowlists, body limits,
-                        strict write confirmation, encrypted wallet records, and restrictive file permissions.
-                    </p>
-                    <div class="feature-tags">
-                        <span class="feature-tag">Bearer Auth</span>
-                        <span class="feature-tag">Zero CVEs</span>
-                        <span class="feature-tag">400+ Tests</span>
-                    </div>
-                </div>
-                
-                <div class="feature-card">
-                    <div class="feature-icon">💎</div>
-                    <h3 class="feature-title">Smart Contract Integration</h3>
-                    <p class="feature-description">
-                        Inspect live manifests, verify deployment status, estimate fees, invoke methods,
-                        and deploy compiled contracts by script hash, address, or exact indexed name.
-                    </p>
-                    <div class="feature-tags">
-                        <span class="feature-tag">Deploy</span>
-                        <span class="feature-tag">Invoke</span>
-                        <span class="feature-tag">Monitor</span>
-                    </div>
-                </div>
-                
-                <div class="feature-card">
-                    <div class="feature-icon">💰</div>
-                    <h3 class="feature-title">Token and NFT Data</h3>
-                    <p class="feature-description">
-                        Read NEP-17 balances and transfers, inspect NEP-11 balances and transfers,
-                        estimate transfer fees, broadcast confirmed writes, and claim GAS.
-                    </p>
-                    <div class="feature-tags">
-                        <span class="feature-tag">NEP-17</span>
-                        <span class="feature-tag">NEP-11</span>
-                        <span class="feature-tag">Fee Estimates</span>
-                    </div>
-                </div>
-                
-                <div class="feature-card">
-                    <div class="feature-icon">⚡</div>
-                    <h3 class="feature-title">Developer Experience</h3>
-                    <p class="feature-description">
-                        Node.js 22 support, TypeScript declarations, deterministic MCP tests,
-                        current deployment documentation, and explicit live and stress suites.
-                    </p>
-                    <div class="feature-tags">
-                        <span class="feature-tag">Node 22+</span>
-                        <span class="feature-tag">TypeScript</span>
-                        <span class="feature-tag">Examples</span>
-                    </div>
-                </div>
-                
-                <div class="feature-card">
-                    <div class="feature-icon">🚀</div>
-                    <h3 class="feature-title">Deployment Baseline</h3>
-                    <p class="feature-description">
-                        Production and development images, Compose definitions, liveness and readiness routes,
-                        bounded logs, dependency audits, and release validation are included.
-                    </p>
-                    <div class="feature-tags">
-                        <span class="feature-tag">Docker</span>
-                        <span class="feature-tag">Health Checks</span>
-                        <span class="feature-tag">Release Gates</span>
-                    </div>
-                </div>
+            <div>
+                <pre data-label="Terminal"><code>npx -y @r3e/neo-mcp</code></pre>
+                <p>To test the <a href="/docs/getting-started#release">release candidate</a>, use the verified download. For automatic startup, <a href="/docs/getting-started#client">add the server to your MCP client</a>.</p>
             </div>
-        </div>
-    </section>
-
-    <!-- Examples Section -->
-    <section class="examples">
-        <div class="examples-container">
-            <div class="section-header">
-                <h2 class="section-title">Code Examples</h2>
-                <p class="section-subtitle">
-                    See Neo MCP in action with real-world examples
-                </p>
+        </section>
+        <section class="feature-row" id="features">
+            <div>
+                <h2>Explore the tools</h2>
+                <p>Start with a read-only example or <a href="/docs/api#tools">find a tool by name or chain</a>.</p>
             </div>
-            
-            <div class="examples-grid">
-                <div class="example-card">
-                    <div class="example-header">
-                        <div class="example-badge">Wallet Operations</div>
-                        <h3 class="example-title">Wallet Management</h3>
-                        <p class="example-description">
-                            Create encrypted wallet records and query their on-chain balances.
-                        </p>
-                    </div>
-                    <div class="example-content">
-                        <div class="code-window">
-                            <div class="code-content">
-                                <pre><span class="code-comment">// Query a provisioned account</span>
-<span class="code-keyword">const</span> balance = <span class="code-keyword">await</span> neo.<span class="code-method">callTool</span>(<span class="code-string">'get_balance'</span>, {
-  chain: <span class="code-string">'n3'</span>,
-  network: <span class="code-string">'testnet'</span>,
-  address: accountAddress
-});
-
-console.<span class="code-method">log</span>(balance.balance);</pre>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-                
-                <div class="example-card">
-                    <div class="example-header">
-                        <div class="example-badge">Smart Contracts</div>
-                        <h3 class="example-title">Contract Interaction</h3>
-                        <p class="example-description">
-                            Verify a deployed contract and invoke a read-only method by script hash.
-                        </p>
-                    </div>
-                    <div class="example-content">
-                        <div class="code-window">
-                            <div class="code-content">
-                                <pre><span class="code-comment">// Read a contract method, no signing</span>
-<span class="code-keyword">const</span> result = <span class="code-keyword">await</span> neo.<span class="code-method">callTool</span>(<span class="code-string">'call_contract'</span>, {
-  chain: <span class="code-string">'n3'</span>,
-  network: <span class="code-string">'mainnet'</span>,
-  contract: <span class="code-string">'0xd2a4cff31913016155e38e474a2c06d08be276cf'</span>,
-  operation: <span class="code-string">'symbol'</span>,
-  args: []
-});
-
-console.<span class="code-method">log</span>(result.stack);</pre>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-                
-                <div class="example-card">
-                    <div class="example-header">
-                        <div class="example-badge">Asset Transfers</div>
-                        <h3 class="example-title">Token Operations</h3>
-                        <p class="example-description">
-                            Transfer NEP-17 tokens with automatic fee estimation and transaction confirmation.
-                        </p>
-                    </div>
-                    <div class="example-content">
-                        <div class="code-window">
-                            <div class="code-content">
-                                <pre><span class="code-comment">// Transfer assets</span>
-<span class="code-keyword">const</span> transfer = <span class="code-keyword">await</span> neo.<span class="code-method">callTool</span>(<span class="code-string">'transfer_assets'</span>, {
-  idempotencyKey: <span class="code-string">'transfer-2026-07-11-001'</span>,
-  network: <span class="code-string">'testnet'</span>,
-  toAddress: toAddr,
-  asset: <span class="code-string">'NEO'</span>,
-  amount: <span class="code-string">'1'</span>
-});
-
-console.<span class="code-method">log</span>(<span class="code-string">'TX ID:'</span>, transfer.txid);</pre>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-                
-                <div class="example-card">
-                    <div class="example-header">
-                        <div class="example-badge">Blockchain Data</div>
-                        <h3 class="example-title">Network Information</h3>
-                        <p class="example-description">
-                            Access comprehensive blockchain data including blocks, transactions, and network status.
-                        </p>
-                    </div>
-                    <div class="example-content">
-                        <div class="code-window">
-                            <div class="code-content">
-                                <pre><span class="code-comment">// Get chain info</span>
-<span class="code-keyword">const</span> info = <span class="code-keyword">await</span> neo.<span class="code-method">callTool</span>(<span class="code-string">'get_chain_info'</span>, {
-  chain: <span class="code-string">'n3'</span>,
-  network: <span class="code-string">'testnet'</span>
-});
-<span class="code-keyword">const</span> block = <span class="code-keyword">await</span> neo.<span class="code-method">callTool</span>(<span class="code-string">'get_block'</span>, {
-  chain: <span class="code-string">'n3'</span>,
-  network: <span class="code-string">'testnet'</span>,
-  hashOrHeight: info.height
-});
-
-console.<span class="code-method">log</span>(<span class="code-string">'Height:'</span>, info.height);
-console.<span class="code-method">log</span>(<span class="code-string">'Hash:'</span>, block.hash);</pre>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </section>
-
-    <!-- CTA Section -->
-    <section class="cta">
-        <div class="cta-container">
-            <h2 class="cta-title">Ready to Build?</h2>
-            <p class="cta-description">
-                Install the package, select a Neo network, and connect it to your MCP client.
-            </p>
-            
-            <div class="install-command">
-                <div class="install-header">
-                    <span class="install-title">Quick Install</span>
-                    <button class="copy-btn" onclick="copyInstallCommand()">Copy</button>
-                </div>
-                <div class="install-code">npm install @r3e/neo-mcp</div>
-            </div>
-            
-            <div class="hero-actions">
-                <a href="https://github.com/r3e-network/neo-mcp" class="btn btn-primary btn-large" target="_blank">
-                    ⭐ Star on GitHub
+            <div class="link-list">
+                <a href="/examples/explorer">
+                    <h3>Explore the blockchain</h3>
+                    <p>Look up a block, check a transaction or review an address’s activity on Neo N3.</p>
                 </a>
-                <a href="/docs" class="btn btn-secondary btn-large">
-                    📖 Read Documentation
+                <a href="/examples/contracts">
+                    <h3>Inspect a smart contract</h3>
+                    <p>Check a deployment, read a token symbol and estimate the cost of a call.</p>
+                </a>
+                <a href="/examples/wallet">
+                    <h3>Check wallet balances</h3>
+                    <p>Read a balance and claimable GAS. See what a local signer needs for a transfer.</p>
                 </a>
             </div>
-        </div>
-    </section>
+        </section>
+        <section class="feature-row">
+            <div>
+                <h2>Connect a service</h2>
+                <p>Choose the protocol your application speaks.</p>
+            </div>
+            <div class="link-list">
+                <a href="/docs/getting-started#remote-mcp">
+                    <h3>Remote MCP</h3>
+                    <p>Connect an MCP client to the stateless HTTP endpoint on port 3001.</p>
+                </a>
+                <a href="/docs/api#http">
+                    <h3>REST API</h3>
+                    <p>Use JSON requests for blockchain data and separate approvals for writes on port 3000.</p>
+                </a>
+                <a href="/docs">
+                    <h3>Documentation</h3>
+                    <p>Browse the setup, architecture, testing and deployment guides.</p>
+                </a>
+            </div>
+        </section>
+    </main>
 
-    <!-- Footer -->
     <footer class="footer">
-        <div class="footer-container">
-            <div class="footer-grid">
-                <div>
-                    <div class="footer-brand">Neo MCP</div>
-                    <p class="footer-description">
-                        A focused MCP and HTTP integration surface for Neo N3 data, assets,
-                        wallets, transactions, and smart contracts.
-                    </p>
-                </div>
-                <div>
-                    <h4 class="footer-title">Product</h4>
-                    <div class="footer-links">
-                        <a href="/docs" class="footer-link">Documentation</a>
-                        <a href="/examples" class="footer-link">Examples</a>
-                        <a href="/changelog" class="footer-link">Changelog</a>
-                    </div>
-                </div>
-                <div>
-                    <h4 class="footer-title">Resources</h4>
-                    <div class="footer-links">
-                        <a href="https://docs.neo.org/" class="footer-link" target="_blank">Neo N3 Docs</a>
-                        <a href="https://modelcontextprotocol.io/" class="footer-link" target="_blank">MCP Protocol</a>
-                        <a href="https://www.npmjs.com/package/@r3e/neo-mcp" class="footer-link" target="_blank">NPM Package</a>
-                    </div>
-                </div>
-                <div>
-                    <h4 class="footer-title">Community</h4>
-                    <div class="footer-links">
-                        <a href="https://github.com/r3e-network/neo-mcp" class="footer-link" target="_blank">GitHub</a>
-                        <a href="https://github.com/r3e-network/neo-mcp/discussions" class="footer-link" target="_blank">Discussions</a>
-                        <a href="https://discord.gg/neo" class="footer-link" target="_blank">Discord</a>
-                    </div>
-                </div>
-            </div>
-            <div class="footer-bottom">
-                <p>© 2025 Neo MCP. Open source under MIT License.</p>
-                <p>Built with ❤️ for the Neo ecosystem</p>
-            </div>
+        <div class="wrap">
+            <nav class="footer-links" aria-label="More resources">
+                    <a href="/docs/getting-started">Get started</a>
+                    <a href="/docs/testing">Testing</a>
+                    <a href="/docs/deployment">Deployment</a>
+                    <a href="https://docs.neo.org/">Neo docs</a>
+                    <a href="https://modelcontextprotocol.io/">MCP protocol</a>
+                    <a href="https://www.npmjs.com/package/@r3e/neo-mcp">npm package</a>
+                    <a href="https://github.com/r3e-network/neo-mcp/discussions">Discussions</a>
+                    <a href="https://discord.gg/neo">Discord</a>
+            </nav>
+            <small>Neo MCP Server · R3E Network</small>
         </div>
     </footer>
-
-    <script>
-        // Navigation scroll effect
-        window.addEventListener('scroll', () => {
-            const nav = document.getElementById('nav');
-            if (window.scrollY > 50) {
-                nav.classList.add('scrolled');
-            } else {
-                nav.classList.remove('scrolled');
-            }
-        });
-
-        // Copy install command
-        function copyInstallCommand() {
-            const command = 'npm install @r3e/neo-mcp';
-            navigator.clipboard.writeText(command).then(() => {
-                const btn = document.querySelector('.copy-btn');
-                btn.textContent = 'Copied!';
-                setTimeout(() => {
-                    btn.textContent = 'Copy';
-                }, 2000);
-            });
-        }
-
-        // Smooth scrolling for anchor links
-        document.querySelectorAll('a[href^="#"]').forEach(anchor => {
-            anchor.addEventListener('click', function (e) {
-                e.preventDefault();
-                const target = document.querySelector(this.getAttribute('href'));
-                if (target) {
-                    target.scrollIntoView({
-                        behavior: 'smooth',
-                        block: 'start'
-                    });
-                }
-            });
-        });
-    </script>
 </body>
-</html> 
+</html>

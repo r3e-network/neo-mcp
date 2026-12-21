@@ -2,817 +2,157 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Examples - Neo MCP</title>
-    <meta name="description" content="Real-world examples and use cases for Neo MCP Server. Learn through practical implementations and interactive code samples.">
-    <meta name="keywords" content="neo, blockchain, mcp, examples, tutorials, use cases">
-    
-    <!-- Favicon -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="color-scheme" content="light dark">
+    <title>Examples · Neo MCP</title>
+    <meta name="description" content="Use ready-to-copy testnet requests for Neo N3, Neo X and NeoOS. Explore contracts and account data in the JavaScript guides.">
+    <meta property="og:title" content="Examples · Neo MCP">
+    <meta property="og:description" content="Use ready-to-copy testnet requests for Neo N3, Neo X and NeoOS. Explore contracts and account data in the JavaScript guides.">
+    <meta property="og:type" content="website">
     <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
-    
-    <!-- Fonts -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-    
-    <!-- Modern Theme -->
-    <link rel="stylesheet" href="/assets/css/modern-theme.css">
-    
-    <style>
-        /* Examples page specific styles only */
-        .examples-nav {
-            display: flex;
-            justify-content: center;
-            gap: var(--spacing-lg);
-            margin-bottom: var(--spacing-3xl);
-            flex-wrap: wrap;
-        }
-        
-        .nav-filter {
-            padding: var(--spacing-md) var(--spacing-lg);
-            background: var(--bg-secondary);
-            border: 2px solid transparent;
-            border-radius: var(--radius-full);
-            cursor: pointer;
-            transition: var(--transition);
-            font-weight: 500;
-            color: var(--text-secondary);
-        }
-        
-        .nav-filter.active,
-        .nav-filter:hover {
-            background: var(--primary);
-            color: white;
-            border-color: var(--primary);
-        }
-        
-        .examples-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
-            gap: var(--spacing-xl);
-            margin-bottom: var(--spacing-3xl);
-        }
-        
-        .example-card {
-            display: flex;
-            flex-direction: column;
-        }
-        
-        .example-header {
-            padding: var(--spacing-xl);
-            border-bottom: 1px solid var(--border-primary);
-        }
-        
-        .example-category {
-            display: inline-block;
-            padding: var(--spacing-xs) var(--spacing-sm);
-            background: var(--primary);
-            color: white;
-            border-radius: var(--radius-sm);
-            font-size: 0.8rem;
-            font-weight: 500;
-            margin-bottom: var(--spacing-md);
-        }
-        
-        .example-title {
-            font-family: var(--font-heading);
-            font-size: 1.4rem;
-            font-weight: 600;
-            margin-bottom: var(--spacing-sm);
-            color: var(--text-primary);
-        }
-        
-        .example-description {
-            color: var(--text-secondary);
-            line-height: 1.6;
-            margin-bottom: var(--spacing-md);
-        }
-        
-        .example-features {
-            display: flex;
-            gap: var(--spacing-sm);
-            flex-wrap: wrap;
-        }
-        
-        .feature-tag {
-            padding: var(--spacing-xs) var(--spacing-sm);
-            background: var(--bg-secondary);
-            border-radius: var(--radius-sm);
-            font-size: 0.8rem;
-            color: var(--text-secondary);
-        }
-        
-        .example-content {
-            flex: 1;
-            padding: var(--spacing-xl);
-        }
-        
-        .example-actions {
-            padding: var(--spacing-lg) var(--spacing-xl);
-            border-top: 1px solid var(--border-primary);
-            display: flex;
-            gap: var(--spacing-md);
-            justify-content: space-between;
-            align-items: center;
-        }
-        
-        .action-btn {
-            padding: var(--spacing-sm) var(--spacing-md);
-            border-radius: var(--radius-md);
-            border: none;
-            cursor: pointer;
-            transition: var(--transition);
-            font-weight: 500;
-            text-decoration: none;
-            display: inline-flex;
-            align-items: center;
-            gap: var(--spacing-sm);
-            font-size: 0.9rem;
-        }
-        
-        .btn-primary {
-            background: var(--primary);
-            color: white;
-        }
-        
-        .btn-primary:hover {
-            background: var(--primary-dark);
-        }
-        
-        .difficulty-badge {
-            padding: var(--spacing-xs) var(--spacing-sm);
-            border-radius: var(--radius-sm);
-            font-size: 0.8rem;
-            font-weight: 500;
-        }
-        
-        .difficulty-beginner {
-            background: var(--accent);
-            color: white;
-        }
-        
-        .difficulty-intermediate {
-            background: var(--warning);
-            color: white;
-        }
-        
-        .difficulty-advanced {
-            background: var(--danger);
-            color: white;
-        }
-        
-        .featured-example {
-            grid-column: 1 / -1;
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 0;
-            margin-bottom: var(--spacing-xl);
-        }
-        
-        .featured-content {
-            padding: var(--spacing-2xl);
-            display: flex;
-            flex-direction: column;
-            justify-content: center;
-        }
-        
-        .featured-badge {
-            display: inline-block;
-            padding: var(--spacing-sm) var(--spacing-md);
-            background: linear-gradient(135deg, var(--primary), var(--secondary));
-            color: white;
-            border-radius: var(--radius-sm);
-            font-size: 0.9rem;
-            font-weight: 600;
-            margin-bottom: var(--spacing-lg);
-            width: fit-content;
-        }
-        
-        .featured-title {
-            font-family: var(--font-heading);
-            font-size: 2rem;
-            font-weight: 700;
-            margin-bottom: var(--spacing-md);
-            color: var(--text-primary);
-        }
-        
-        .featured-description {
-            font-size: 1.1rem;
-            color: var(--text-secondary);
-            line-height: 1.6;
-            margin-bottom: var(--spacing-xl);
-        }
-        
-        .featured-features {
-            list-style: none;
-            margin-bottom: var(--spacing-xl);
-        }
-        
-        .featured-features li {
-            padding: var(--spacing-sm) 0;
-            display: flex;
-            align-items: center;
-            gap: var(--spacing-sm);
-            color: var(--text-secondary);
-        }
-        
-        .featured-features li::before {
-            content: "✓";
-            color: var(--primary);
-            font-weight: bold;
-        }
-        
-        .featured-code {
-            background: var(--bg-tertiary);
-            padding: var(--spacing-2xl);
-            position: relative;
-            overflow: auto;
-        }
-        
-        .use-cases {
-            background: var(--bg-secondary);
-            border-radius: var(--radius-lg);
-            padding: var(--spacing-2xl);
-            margin: var(--spacing-3xl) 0;
-        }
-        
-        .use-cases-title {
-            font-family: var(--font-heading);
-            font-size: 1.75rem;
-            font-weight: 600;
-            margin-bottom: var(--spacing-lg);
-            color: var(--text-primary);
-            text-align: center;
-        }
-        
-        .use-cases-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-            gap: var(--spacing-lg);
-        }
-        
-        .use-case-item {
-            text-align: center;
-            padding: var(--spacing-lg);
-        }
-        
-        .use-case-icon {
-            font-size: 2rem;
-            margin-bottom: var(--spacing-md);
-        }
-        
-        .use-case-title {
-            font-family: var(--font-heading);
-            font-size: 1.1rem;
-            font-weight: 600;
-            margin-bottom: var(--spacing-sm);
-            color: var(--text-primary);
-        }
-        
-        .use-case-description {
-            color: var(--text-secondary);
-            font-size: 0.9rem;
-            line-height: 1.5;
-        }
-        
-        @media (max-width: 1024px) {
-            .featured-example {
-                grid-template-columns: 1fr;
-            }
-            
-            .examples-grid {
-                grid-template-columns: 1fr;
-            }
-        }
-        
-        @media (max-width: 768px) {
-            .examples-nav {
-                gap: var(--spacing-sm);
-            }
-            
-            .nav-filter {
-                padding: var(--spacing-sm) var(--spacing-md);
-                font-size: 0.9rem;
-            }
-            
-            .featured-content {
-                padding: var(--spacing-lg);
-            }
-            
-            .featured-code {
-                padding: var(--spacing-lg);
-            }
-        }
-    </style>
+    <link rel="stylesheet" href="/assets/css/modern-theme.css?v=2">
+    <script src="/assets/js/site.js?v=2" defer></script>
 </head>
 <body>
-    <!-- Navigation -->
-    <nav class="nav" id="nav">
-        <div class="nav-container">
-            <a href="/" class="nav-logo">Neo MCP</a>
-            <div class="nav-menu">
-                <a href="/" class="nav-link">Home</a>
-                <a href="/#features" class="nav-link">Features</a>
-                <a href="/docs" class="nav-link">Docs</a>
-                <a href="/examples" class="nav-link active">Examples</a>
-                <a href="https://github.com/r3e-network/neo-mcp" class="btn btn-primary" target="_blank">Get Started</a>
-            </div>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="site-header">
+        <div class="wrap">
+            <nav class="site-nav" id="nav" aria-label="Main">
+                <a class="brand" href="/"><img src="/assets/favicon.svg" alt="" width="25" height="25">Neo MCP</a>
+                <button type="button" class="menu-toggle" aria-controls="site-links" aria-expanded="false" hidden>Menu</button>
+                <div class="site-links" id="site-links">
+                    <a href="/docs">Docs</a>
+                    <a href="/docs/api">API</a>
+                    <a href="/examples" aria-current="page">Examples</a>
+                    <a href="/changelog">Changelog</a>
+                    <a href="https://github.com/r3e-network/neo-mcp">GitHub</a>
+                </div>
+            </nav>
         </div>
-    </nav>
+    </header>
 
-    <!-- Main Container -->
-    <div class="page-container">
-        <!-- Header -->
-        <header class="page-header">
-            <h1 class="section-title">Examples & Use Cases</h1>
-            <p class="section-subtitle">Explore practical Neo N3 queries, wallet workflows, contract inspection, and confirmed transactions.</p>
+    <main id="main" class="wrap" tabindex="-1">
+        <header class="page-intro">
+            <h1>Examples</h1>
+            <p class="lead">Try a read-only request with your MCP client, then follow a JavaScript guide for a complete workflow.</p>
         </header>
-
-        <!-- Navigation Filters -->
-        <nav class="examples-nav">
-            <button class="nav-filter active" data-filter="all">All Examples</button>
-            <button class="nav-filter" data-filter="basic">Basic Operations</button>
-            <button class="nav-filter" data-filter="wallet">Wallet Management</button>
-            <button class="nav-filter" data-filter="contract">Smart Contracts</button>
-            <button class="nav-filter" data-filter="transaction">Transactions</button>
-            <button class="nav-filter" data-filter="advanced">Advanced</button>
-        </nav>
-
-        <!-- Featured Example -->
-        <div class="card featured-example" data-category="transaction advanced">
-            <div class="featured-content">
-                <span class="featured-badge">🌟 Featured Example</span>
-                <h2 class="featured-title">Transaction Confirmation Workflow</h2>
-                <p class="featured-description">Broadcast a controlled testnet transfer, wait for confirmation, and optionally retrieve its application log.</p>
-                
-                <ul class="featured-features">
-                    <li>Exact decimal transfer amounts</li>
-                    <li>Explicit write confirmation</li>
-                    <li>Bounded RPC polling</li>
-                    <li>Optional application logs</li>
-                    <li>Mainnet or testnet selection</li>
-                </ul>
-                
-                <div class="example-actions">
-                    <a class="action-btn btn-primary" href="/examples/wallet">
-                        View Full Example
-                    </a>
-                    <span class="difficulty-badge difficulty-advanced">Advanced</span>
-                </div>
+        <section class="feature-row">
+            <div>
+                <h2>Try a request</h2>
+                <p>Pass these parameters to <code>tools/call</code>. Each example works without a signer.</p>
+                <div class="actions"><a class="button" href="/docs/getting-started#client">Connect a client</a></div>
             </div>
-            
-            <div class="featured-code">
-                <button class="copy-btn" onclick="copyCode(this)">Copy</button>
-                <pre class="code-content">const transfer = await neo.callTool('transfer_assets', {
-  idempotencyKey: 'transfer-2026-07-11-001',
-  network: 'testnet',
-  toAddress: 'NNLi44dJNXtDNSBkofB48aTVYtb1zZrNEs',
-  asset: 'GAS',
-  amount: '0.1'
-});
-
-const confirmation = await neo.callTool('wait_for_transaction', {
-  network: 'testnet',
-  txid: transfer.txid,
-  timeoutMs: 30000,
-  pollIntervalMs: 1000,
-  includeApplicationLog: true
-});
-
-console.log('Confirmed:', confirmation.confirmed);</pre>
+            <div>
+                <details class="sample" open>
+                    <summary>Read Neo N3 block height</summary>
+                    <pre data-label="tools/call parameters"><code>{
+  "name": "get_block_height",
+  "arguments": {
+    "chain": "n3",
+    "network": "testnet"
+  }
+}</code></pre>
+                </details>
+                <details class="sample">
+                    <summary>Read Neo X block height</summary>
+                    <pre data-label="tools/call parameters"><code>{
+  "name": "get_block_height",
+  "arguments": {
+    "chain": "neox",
+    "network": "testnet"
+  }
+}</code></pre>
+                </details>
+                <details class="sample">
+                    <summary>Find NeoOS games</summary>
+                    <pre data-label="tools/call parameters"><code>{
+  "name": "list_apps",
+  "arguments": {
+    "kind": "minigames",
+    "network": "neo-n3-testnet",
+    "limit": 8
+  }
+}</code></pre>
+                </details>
+                <details class="sample">
+                    <summary>Check the GAS contract</summary>
+                    <pre data-label="tools/call parameters"><code>{
+  "name": "get_contract_status",
+  "arguments": {
+    "contract": "0xd2a4cff31913016155e38e474a2c06d08be276cf",
+    "network": "testnet"
+  }
+}</code></pre>
+                </details>
+                <details class="sample">
+                    <summary>Read the GAS symbol</summary>
+                    <pre data-label="tools/call parameters"><code>{
+  "name": "call_contract",
+  "arguments": {
+    "chain": "n3",
+    "network": "testnet",
+    "scriptHash": "0xd2a4cff31913016155e38e474a2c06d08be276cf",
+    "operation": "symbol",
+    "args": []
+  }
+}</code></pre>
+                </details>
+                <details class="sample">
+                    <summary>Check a balance</summary>
+                    <pre data-label="tools/call parameters"><code>{
+  "name": "get_balance",
+  "arguments": {
+    "chain": "n3",
+    "network": "testnet",
+    "address": "NZNos2WqTbu5oCgyfss9kUJgBXJqhuYAaj"
+  }
+}</code></pre>
+                </details>
+                <details class="sample">
+                    <summary>Inspect the current network mode</summary>
+                    <pre data-label="tools/call parameters"><code>{
+  "name": "get_network_mode",
+  "arguments": {}
+}</code></pre>
+                </details>
             </div>
-        </div>
-
-        <!-- Examples Grid -->
-        <div class="examples-grid">
-            <!-- Basic Operations Example -->
-            <div class="card example-card" data-category="basic">
-                <div class="example-header">
-                    <span class="example-category">Basic</span>
-                    <h3 class="example-title">Blockchain Information</h3>
-                    <p class="example-description">Get basic blockchain information including block height, network status, and node information.</p>
-                    <div class="example-features">
-                        <span class="feature-tag">Network Status</span>
-                        <span class="feature-tag">Block Info</span>
-                        <span class="feature-tag">Node Data</span>
-                    </div>
-                </div>
-                
-                <div class="example-content">
-                    <div class="code-window">
-                        <div class="code-content">
-                            <button class="copy-btn" onclick="copyCode(this)">Copy</button>
-                            <pre>// Get chain information
-const blockchainInfo = await neo.callTool('get_chain_info', {
-  chain: 'n3',
-  network: 'testnet'
-});
-
-console.log('Block count:', blockchainInfo.blockCount);
-console.log('Latest height:', blockchainInfo.height);
-console.log('Network:', blockchainInfo.network);
-
-// Get the latest block by its numeric height
-const block = await neo.callTool('get_block', {
-  chain: 'n3',
-  network: 'testnet',
-  hashOrHeight: blockchainInfo.height
-});
-
-console.log('Latest block hash:', block.hash);
-console.log('Transactions:', block.tx.length);</pre>
-                        </div>
-                    </div>
-                </div>
-                
-                <div class="example-actions">
-                    <a class="action-btn btn-primary" href="/examples/explorer">View Explorer Guide</a>
-                    <span class="difficulty-badge difficulty-beginner">Beginner</span>
-                </div>
+        </section>
+        <section class="feature-row">
+            <div>
+                <h2>JavaScript guides</h2>
+                <p>These guides include read-only queries and optional local signing examples. See <a href="https://github.com/r3e-network/neo-mcp/blob/HEAD/docs/EXAMPLES.md">the client examples on GitHub</a> for the request format.</p>
             </div>
-
-            <!-- Wallet Management Example -->
-            <div class="card example-card" data-category="wallet">
-                <div class="example-header">
-                    <span class="example-category">Wallet</span>
-                    <h3 class="example-title">Wallet Operations</h3>
-                    <p class="example-description">Create wallets, check balances, and manage multiple addresses with comprehensive wallet operations.</p>
-                    <div class="example-features">
-                        <span class="feature-tag">Create Wallet</span>
-                        <span class="feature-tag">Check Balance</span>
-                        <span class="feature-tag">Multi-Address</span>
-                    </div>
-                </div>
-                
-                <div class="example-content">
-                    <div class="code-window">
-                        <div class="code-content">
-                            <button class="copy-btn" onclick="copyCode(this)">Copy</button>
-                            <pre>// Read metadata for a provisioned wallet
-const wallet = await neo.callTool('get_wallet', {
-  address: accountAddress
-});
-
-console.log('Wallet address:', wallet.address);
-
-// Check wallet balance
-const balance = await neo.callTool('get_balance', {
-  chain: 'n3',
-  address: wallet.address,
-  network: 'testnet'
-});
-
-balance.balance.forEach(asset => {
-  console.log(`${asset.asset_name}: ${asset.amount}`);
-});</pre>
-                        </div>
-                    </div>
-                </div>
-                
-                <div class="example-actions">
-                    <a class="action-btn btn-primary" href="/examples/wallet">View Wallet Guide</a>
-                    <span class="difficulty-badge difficulty-beginner">Beginner</span>
-                </div>
+            <div class="link-list">
+                <a href="/examples/explorer">
+                    <h3>Explore the blockchain</h3>
+                    <p>Look up a block, check a transaction or review an address’s activity on Neo N3.</p>
+                </a>
+                <a href="/examples/contracts">
+                    <h3>Inspect a smart contract</h3>
+                    <p>Check a deployment, read a token symbol and estimate the cost of a call.</p>
+                </a>
+                <a href="/examples/wallet">
+                    <h3>Check wallet balances</h3>
+                    <p>Read a balance and claimable GAS. See what a local signer needs for a transfer.</p>
+                </a>
             </div>
+        </section>
+    </main>
 
-            <!-- Smart Contract Example -->
-            <div class="card example-card" data-category="contract">
-                <div class="example-header">
-                    <span class="example-category">Smart Contract</span>
-                    <h3 class="example-title">Contract Interaction</h3>
-                    <p class="example-description">Invoke smart contract methods and interact with deployed contracts on the Neo N3 network.</p>
-                    <div class="example-features">
-                        <span class="feature-tag">Contract Calls</span>
-                        <span class="feature-tag">Parameters</span>
-                        <span class="feature-tag">Results</span>
-                    </div>
-                </div>
-                
-                <div class="example-content">
-                    <div class="code-window">
-                        <div class="code-content">
-                            <button class="copy-btn" onclick="copyCode(this)">Copy</button>
-                            <pre>// Read a smart contract method
-const result = await neo.callTool('call_contract', {
-  chain: 'n3',
-  network: 'testnet',
-  contract: '0xd2a4cff31913016155e38e474a2c06d08be276cf',
-  operation: 'symbol',
-  args: []
-});
-
-console.log('Contract result:', result.stack[0].value);
-
-// Inspect the live manifest before invoking another method
-const status = await neo.callTool('get_contract_status', {
-  network: 'testnet',
-  contract: '0xd2a4cff31913016155e38e474a2c06d08be276cf'
-});
-
-console.log('Manifest:', status.manifestName);
-console.log('Methods:', Object.keys(status.operations));</pre>
-                        </div>
-                    </div>
-                </div>
-                
-                <div class="example-actions">
-                    <a class="action-btn btn-primary" href="/examples/contracts">View Contract Guide</a>
-                    <span class="difficulty-badge difficulty-intermediate">Intermediate</span>
-                </div>
-            </div>
-
-            <!-- Contract Discovery Example -->
-            <div class="card example-card" data-category="contract advanced">
-                <div class="example-header">
-                    <span class="example-category">Contract Discovery</span>
-                    <h3 class="example-title">Verify Before Invocation</h3>
-                    <p class="example-description">Resolve a contract reference, inspect its live manifest, and use only operations verified on the selected network.</p>
-                    <div class="example-features">
-                        <span class="feature-tag">Script Hash</span>
-                        <span class="feature-tag">Manifest</span>
-                        <span class="feature-tag">Operations</span>
-                    </div>
-                </div>
-                
-                <div class="example-content">
-                    <div class="code-window">
-                        <div class="code-content">
-                            <button class="copy-btn" onclick="copyCode(this)">Copy</button>
-                            <pre>const reference = '0xd2a4cff31913016155e38e474a2c06d08be276cf';
-
-const status = await neo.callTool('get_contract_status', {
-  network: 'mainnet',
-  contract: reference
-});
-
-if (!status.deployed) {
-  throw new Error('Contract is not deployed on mainnet');
-}
-
-const info = await neo.callTool('get_contract_info', {
-  chain: 'n3',
-  network: 'mainnet',
-  contract: reference
-});
-
-console.log('Resolved hash:', info.scriptHash);
-console.log('Available methods:', Object.keys(status.operations));</pre>
-                        </div>
-                    </div>
-                </div>
-                
-                <div class="example-actions">
-                    <a class="action-btn btn-primary" href="/examples/contracts">View Contract Guide</a>
-                    <span class="difficulty-badge difficulty-advanced">Advanced</span>
-                </div>
-            </div>
-
-            <!-- Asset Transfer Example -->
-            <div class="card example-card" data-category="basic wallet">
-                <div class="example-header">
-                    <span class="example-category">Asset Transfer</span>
-                    <h3 class="example-title">Token Transfers</h3>
-                    <p class="example-description">Send NEP-17 tokens with proper fee estimation and transaction confirmation.</p>
-                    <div class="example-features">
-                        <span class="feature-tag">NEP-17</span>
-                        <span class="feature-tag">Fee Estimation</span>
-                        <span class="feature-tag">Confirmation</span>
-                    </div>
-                </div>
-                
-                <div class="example-content">
-                    <div class="code-window">
-                        <div class="code-content">
-                            <button class="copy-btn" onclick="copyCode(this)">Copy</button>
-                            <pre>// Transfer NEO tokens
-const fee = await neo.callTool('estimate_transfer_fees', {
-  network: 'testnet',
-  fromAddress: 'NdUL5oDPD159KeFpD5A9zw5xNF1xLX6nLT',
-  toAddress: 'NNLi44dJNXtDNSBkofB48aTVYtb1zZrNEs',
-  asset: 'NEO',
-  amount: '1'
-});
-
-console.log('Exact fees (datos):', fee.networkFeeDatos, fee.systemFeeDatos);
-console.log('Formatted fees (GAS):', fee.networkFeeGas, fee.systemFeeGas);
-
-const transfer = await neo.callTool('transfer_assets', {
-  idempotencyKey: 'transfer-2026-07-11-002',
-  network: 'testnet',
-  toAddress: 'NNLi44dJNXtDNSBkofB48aTVYtb1zZrNEs',
-  asset: 'NEO',
-  amount: '1'
-});
-
-const txStatus = await neo.callTool('wait_for_transaction', {
-  network: 'testnet',
-  txid: transfer.txid,
-  timeoutMs: 30000
-});
-
-console.log('Transaction confirmed:', txStatus.confirmed);</pre>
-                        </div>
-                    </div>
-                </div>
-                
-                <div class="example-actions">
-                    <a class="action-btn btn-primary" href="/examples/wallet">View Transfer Guide</a>
-                    <span class="difficulty-badge difficulty-intermediate">Intermediate</span>
-                </div>
-            </div>
-
-            <!-- Application Log Example -->
-            <div class="card example-card" data-category="advanced transaction">
-                <div class="example-header">
-                    <span class="example-category">Advanced</span>
-                    <h3 class="example-title">Application Log Inspection</h3>
-                    <p class="example-description">Inspect VM execution state and notifications for a confirmed transaction.</p>
-                    <div class="example-features">
-                        <span class="feature-tag">VM State</span>
-                        <span class="feature-tag">Notifications</span>
-                        <span class="feature-tag">Transactions</span>
-                    </div>
-                </div>
-                
-                <div class="example-content">
-                    <div class="code-window">
-                        <div class="code-content">
-                            <button class="copy-btn" onclick="copyCode(this)">Copy</button>
-                            <pre>const txid = process.env.NEO_TXID;
-
-const transaction = await neo.callTool('get_transaction', {
-  chain: 'n3',
-  network: 'mainnet',
-  txid
-});
-
-const applicationLog = await neo.callTool('get_application_log', {
-  network: 'mainnet',
-  txid
-});
-
-console.log('Transaction:', transaction.hash);
-for (const execution of applicationLog.executions) {
-  console.log('VM state:', execution.vmstate);
-  console.log('Notifications:', execution.notifications);
-}</pre>
-                        </div>
-                    </div>
-                </div>
-                
-                <div class="example-actions">
-                    <a class="action-btn btn-primary" href="/examples/explorer">View Explorer Guide</a>
-                    <span class="difficulty-badge difficulty-advanced">Advanced</span>
-                </div>
-            </div>
-        </div>
-
-        <!-- Use Cases Section -->
-        <div class="use-cases">
-            <h2 class="use-cases-title">🎯 Popular Use Cases</h2>
-            <div class="use-cases-grid">
-                <div class="use-case-item">
-                    <div class="use-case-icon">🏦</div>
-                    <h3 class="use-case-title">DeFi Applications</h3>
-                    <p class="use-case-description">Build decentralized finance applications with automated trading, yield farming, and liquidity management</p>
-                </div>
-                
-                <div class="use-case-item">
-                    <div class="use-case-icon">🎮</div>
-                    <h3 class="use-case-title">Gaming & NFTs</h3>
-                    <p class="use-case-description">Create blockchain games with NFT assets, player economies, and decentralized marketplaces</p>
-                </div>
-                
-                <div class="use-case-item">
-                    <div class="use-case-icon">💼</div>
-                    <h3 class="use-case-title">Enterprise Solutions</h3>
-                    <p class="use-case-description">Develop enterprise blockchain solutions for supply chain, identity, and business process automation</p>
-                </div>
-                
-                <div class="use-case-item">
-                    <div class="use-case-icon">📊</div>
-                    <h3 class="use-case-title">Analytics & Monitoring</h3>
-                    <p class="use-case-description">Build comprehensive blockchain analytics and monitoring tools for tracking assets and transactions</p>
-                </div>
-                
-                <div class="use-case-item">
-                    <div class="use-case-icon">🔒</div>
-                    <h3 class="use-case-title">Security Tools</h3>
-                    <p class="use-case-description">Develop security-focused applications with encrypted local wallets, fee preflight, and explicitly confirmed writes</p>
-                </div>
-                
-                <div class="use-case-item">
-                    <div class="use-case-icon">🌐</div>
-                    <h3 class="use-case-title">Cross-Chain Bridges</h3>
-                    <p class="use-case-description">Create interoperability solutions connecting Neo N3 with other blockchain networks</p>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Footer -->
     <footer class="footer">
-        <div class="footer-container">
-            <div class="footer-grid">
-                <div>
-                    <div class="footer-brand">Neo MCP</div>
-                    <p class="footer-description">
-                        A focused MCP and HTTP integration surface for Neo N3 data, assets,
-                        wallets, transactions, and smart contracts.
-                    </p>
-                </div>
-                <div>
-                    <h4 class="footer-title">Product</h4>
-                    <div class="footer-links">
-                        <a href="/docs" class="footer-link">Documentation</a>
-                        <a href="/examples" class="footer-link">Examples</a>
-                        <a href="/changelog" class="footer-link">Changelog</a>
-                    </div>
-                </div>
-                <div>
-                    <h4 class="footer-title">Resources</h4>
-                    <div class="footer-links">
-                        <a href="https://docs.neo.org/" class="footer-link" target="_blank">Neo N3 Docs</a>
-                        <a href="https://modelcontextprotocol.io/" class="footer-link" target="_blank">MCP Protocol</a>
-                        <a href="https://www.npmjs.com/package/@r3e/neo-mcp" class="footer-link" target="_blank">NPM Package</a>
-                    </div>
-                </div>
-                <div>
-                    <h4 class="footer-title">Community</h4>
-                    <div class="footer-links">
-                        <a href="https://github.com/r3e-network/neo-mcp" class="footer-link" target="_blank">GitHub</a>
-                        <a href="https://github.com/r3e-network/neo-mcp/discussions" class="footer-link" target="_blank">Discussions</a>
-                        <a href="https://discord.gg/neo" class="footer-link" target="_blank">Discord</a>
-                    </div>
-                </div>
-            </div>
-            <div class="footer-bottom">
-                <p>© 2025 Neo MCP. Open source under MIT License.</p>
-                <p>Built with ❤️ for the Neo ecosystem</p>
-            </div>
+        <div class="wrap">
+            <nav class="footer-links" aria-label="More resources">
+                    <a href="/docs/getting-started">Get started</a>
+                    <a href="/docs/testing">Testing</a>
+                    <a href="/docs/deployment">Deployment</a>
+                    <a href="https://docs.neo.org/">Neo docs</a>
+                    <a href="https://modelcontextprotocol.io/">MCP protocol</a>
+                    <a href="https://www.npmjs.com/package/@r3e/neo-mcp">npm package</a>
+                    <a href="https://github.com/r3e-network/neo-mcp/discussions">Discussions</a>
+                    <a href="https://discord.gg/neo">Discord</a>
+            </nav>
+            <small>Neo MCP Server · R3E Network</small>
         </div>
     </footer>
-
-    <script>
-        // Navigation scroll effect
-        window.addEventListener('scroll', () => {
-            const nav = document.getElementById('nav');
-            if (window.scrollY > 50) {
-                nav.classList.add('scrolled');
-            } else {
-                nav.classList.remove('scrolled');
-            }
-        });
-
-        // Filter functionality
-        document.querySelectorAll('.nav-filter').forEach(filter => {
-            filter.addEventListener('click', () => {
-                // Update active filter
-                document.querySelectorAll('.nav-filter').forEach(f => f.classList.remove('active'));
-                filter.classList.add('active');
-                
-                const filterValue = filter.dataset.filter;
-                const cards = document.querySelectorAll('.example-card');
-                
-                cards.forEach(card => {
-                    if (filterValue === 'all' || card.dataset.category.includes(filterValue)) {
-                        card.style.display = 'flex';
-                    } else {
-                        card.style.display = 'none';
-                    }
-                });
-            });
-        });
-
-        // Copy code functionality
-        function copyCode(button) {
-            const codeBlock = button.nextElementSibling;
-            const text = codeBlock.textContent;
-            
-            navigator.clipboard.writeText(text).then(() => {
-                button.textContent = 'Copied!';
-                button.classList.add('copied');
-                
-                setTimeout(() => {
-                    button.textContent = 'Copy';
-                    button.classList.remove('copied');
-                }, 2000);
-            });
-        }
-
-        // Smooth scrolling for anchor links
-        document.querySelectorAll('a[href^="#"]').forEach(anchor => {
-            anchor.addEventListener('click', function (e) {
-                e.preventDefault();
-                const target = document.querySelector(this.getAttribute('href'));
-                if (target) {
-                    target.scrollIntoView({
-                        behavior: 'smooth',
-                        block: 'start'
-                    });
-                }
-            });
-        });
-    </script>
 </body>
 </html>

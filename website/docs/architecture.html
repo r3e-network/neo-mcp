@@ -2,136 +2,161 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Architecture - Neo MCP Server</title>
-    <meta name="description" content="Current architecture of the Neo MCP stdio server, HTTP adapter, services, handlers, storage, and security boundaries.">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="color-scheme" content="light dark">
+    <title>Architecture · Neo MCP</title>
+    <meta name="description" content="Follow a request from a local client, remote MCP client or REST integration to the shared Neo services.">
+    <meta property="og:title" content="Architecture · Neo MCP">
+    <meta property="og:description" content="Follow a request from a local client, remote MCP client or REST integration to the shared Neo services.">
+    <meta property="og:type" content="website">
     <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/assets/css/modern-theme.css">
-    <style>
-        .docs-header { margin: 1.5rem 0 3rem; max-width: 820px; }
-        .docs-title { font-size: 2.75rem; line-height: 1.1; margin-bottom: 1rem; }
-        .docs-lead, .docs-section p, .docs-section li { color: var(--text-secondary); }
-        .docs-section { margin: 3rem 0; }
-        .docs-section h2 { font-size: 1.65rem; margin-bottom: 1rem; }
-        .docs-section h3 { font-size: 1.15rem; margin: 1.5rem 0 .7rem; }
-        .component-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
-        .component { border: 1px solid var(--border-primary); border-radius: 8px; padding: 1.25rem; background: var(--bg-card); }
-        .component h3 { margin: 0 0 .5rem; }
-        pre { background: var(--bg-secondary); border: 1px solid var(--border-primary); border-radius: 8px; padding: 1rem; overflow-x: auto; }
-        code { font-family: var(--font-mono); color: var(--text-primary); }
-        .table-wrap { overflow-x: auto; border: 1px solid var(--border-primary); border-radius: 8px; }
-        table { width: 100%; border-collapse: collapse; min-width: 620px; }
-        th, td { padding: .8rem 1rem; text-align: left; border-bottom: 1px solid var(--border-secondary); }
-        th { background: var(--bg-tertiary); } td { color: var(--text-secondary); }
-        .callout { border-left: 4px solid var(--primary); background: var(--bg-secondary); padding: 1.2rem 1.4rem; border-radius: 0 8px 8px 0; }
-        @media (max-width: 760px) { .docs-title { font-size: 2rem; } .component-grid { grid-template-columns: 1fr; } }
-    </style>
+    <link rel="stylesheet" href="/assets/css/modern-theme.css?v=2">
+    <script src="/assets/js/site.js?v=2" defer></script>
 </head>
 <body>
-    <nav class="nav">
-        <div class="nav-container">
-            <a href="/" class="nav-logo">Neo MCP</a>
-            <div class="nav-menu">
-                <a href="/" class="nav-link">Home</a>
-                <a href="/docs" class="nav-link">Docs</a>
-                <a href="/docs/api" class="nav-link">API</a>
-                <a href="/docs/architecture" class="nav-link active">Architecture</a>
-                <a href="https://github.com/r3e-network/neo-mcp" class="btn btn-primary" target="_blank" rel="noreferrer">GitHub</a>
-            </div>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="site-header">
+        <div class="wrap">
+            <nav class="site-nav" id="nav" aria-label="Main">
+                <a class="brand" href="/"><img src="/assets/favicon.svg" alt="" width="25" height="25">Neo MCP</a>
+                <button type="button" class="menu-toggle" aria-controls="site-links" aria-expanded="false" hidden>Menu</button>
+                <div class="site-links" id="site-links">
+                    <a href="/docs" aria-current="true">Docs</a>
+                    <a href="/docs/api">API</a>
+                    <a href="/examples">Examples</a>
+                    <a href="/changelog">Changelog</a>
+                    <a href="https://github.com/r3e-network/neo-mcp">GitHub</a>
+                </div>
+            </nav>
         </div>
-    </nav>
+    </header>
 
-    <main class="page-container">
-        <header class="docs-header">
-            <h1 class="docs-title">Architecture</h1>
-            <p class="docs-lead">A TypeScript application with two transports over shared blockchain, contract, wallet, validation, logging, and rate-limit services.</p>
+    <main id="main" class="wrap" tabindex="-1">
+        <header class="page-intro">
+            <nav class="breadcrumb" aria-label="Breadcrumb"><a href="/docs">Docs</a></nav>
+            <h1>Architecture</h1>
+            <p class="lead">Follow a request from a local client, remote MCP client or REST integration to the shared Neo services.</p>
         </header>
+        <div class="reading-layout">
+            <details class="contents">
+                <summary>On this page</summary>
+                <nav aria-label="On this page">
+                    <a href="#entry-points">Entry points</a>
+                    <a href="#core-modules">Core modules</a>
+                    <a href="#request-flow">Request flow</a>
+                    <a href="#security-boundaries">Security boundaries</a>
+                    <a href="#technology-baseline">Technology baseline</a>
+                    <a href="#operational-boundary">Operational boundary</a>
+                </nav>
+            </details>
+            <article class="guide">
+                <section id="entry-points">
+                    <h2>Entry points</h2>
+                    <div class="link-list">
+                        <a href="/docs/getting-started#client">
+                            <h3>Local MCP</h3>
+                            <p>Run the client and server on one machine. They exchange MCP requests over stdio.</p>
+                        </a>
+                        <a href="/docs/getting-started#remote-mcp">
+                            <h3>Remote MCP</h3>
+                            <p>Send stateless MCP requests to <code>/mcp</code> on port 3001. The server uses a separate bearer token.</p>
+                        </a>
+                        <a href="/docs/api#http">
+                            <h3>REST API</h3>
+                            <p>Use JSON routes on port 3000 for direct integrations. Write requests follow a separate approval flow.</p>
+                        </a>
+                    </div>
+                </section>
 
-        <section class="docs-section">
-            <h2>System shape</h2>
-            <pre><code>MCP client --stdio--&gt; src/index.ts -----------+
-                                                |
-HTTP client --HTTP--&gt; src/http-server.ts ------+--&gt; NeoService --&gt; Neo RPC
-                                                +--&gt; ContractService --&gt; Neo RPC / optional N3Index lookup
-                                                +--&gt; WalletService --&gt; WALLETS_DIR
-                                                +--&gt; validation, rate limiting, logging</code></pre>
-            <p>The MCP entrypoint uses the Model Context Protocol SDK over stdio. The HTTP entrypoint exposes a REST-style adapter but reuses the same core services.</p>
-        </section>
+                <section id="core-modules">
+                    <h2>Core modules</h2>
+                    <div class="component-grid">
+                        <article class="component"><h3>MCP server</h3><p><code>src/index.ts</code> registers tools, resources, schemas, service selection, and stdio lifecycle handling.</p></article>
+                        <article class="component"><h3>Remote MCP</h3><p><code>src/mcp-http.ts</code> starts the stateless HTTP server. <code>src/mcp-http-server.ts</code> handles requests and bearer authentication.</p></article>
+                        <article class="component"><h3>REST entry point</h3><p><code>src/http.ts</code> resolves one network, validates host security, constructs services, and handles shutdown.</p></article>
+                        <article class="component"><h3>REST router</h3><p><code>src/http-server.ts</code> implements routes, bearer authentication, CORS allowlisting, JSON limits, health, and metrics.</p></article>
+                        <article class="component"><h3>Neo service</h3><p><code>src/services/neo-service.ts</code> owns deadline-bounded RPC queries, transaction construction, fees, transfer history, and application-log enrichment.</p></article>
+                        <article class="component"><h3>Contract service</h3><p><code>src/contracts/contract-service.ts</code> resolves generic references, verifies deployment, inspects manifests, and executes contract calls.</p></article>
+                        <article class="component"><h3>Wallet service</h3><p><code>src/services/wallet-service.ts</code> creates, imports, encrypts, persists, and sanitizes wallet records.</p></article>
+                        <article class="component"><h3>Delegated handlers</h3><p><code>src/handlers/</code> implements tool and resource behavior shared by registrations and transports.</p></article>
+                        <article class="component"><h3>Cross-cutting utilities</h3><p><code>src/utils/</code> contains validation, errors, structured logging, log rotation, and process-local rate limiting.</p></article>
+                    </div>
+                </section>
 
-        <section class="docs-section">
-            <h2>Core modules</h2>
-            <div class="component-grid">
-                <article class="component"><h3>MCP server</h3><p><code>src/index.ts</code> registers tools, resources, schemas, service selection, and stdio lifecycle handling.</p></article>
-                <article class="component"><h3>HTTP entrypoint</h3><p><code>src/http.ts</code> resolves one network, validates host security, constructs services, and handles shutdown.</p></article>
-                <article class="component"><h3>HTTP router</h3><p><code>src/http-server.ts</code> implements routes, bearer authentication, CORS allowlisting, JSON limits, health, and metrics.</p></article>
-                <article class="component"><h3>Neo service</h3><p><code>src/services/neo-service.ts</code> owns deadline-bounded RPC queries, transaction construction, fees, transfer history, and application-log enrichment.</p></article>
-                <article class="component"><h3>Contract service</h3><p><code>src/contracts/contract-service.ts</code> resolves generic references, verifies deployment, inspects manifests, and executes contract calls.</p></article>
-                <article class="component"><h3>Wallet service</h3><p><code>src/services/wallet-service.ts</code> creates, imports, encrypts, persists, and sanitizes wallet records.</p></article>
-                <article class="component"><h3>Delegated handlers</h3><p><code>src/handlers/</code> implements tool and resource behavior shared by registrations and transports.</p></article>
-                <article class="component"><h3>Cross-cutting utilities</h3><p><code>src/utils/</code> contains validation, errors, structured logging, log rotation, and process-local rate limiting.</p></article>
-            </div>
-        </section>
+                <section id="request-flow">
+                    <h2>Request flow</h2>
+                    <h3>MCP tool call</h3>
+                    <ol>
+                        <li>The SDK validates the registered Zod input schema.</li>
+                        <li>The shared MCP client rate limit is checked.</li>
+                        <li>The server selects the configured Neo service for the requested network.</li>
+                        <li>A direct handler or delegated tool handler calls the service layer.</li>
+                        <li>The result is serialized into MCP text content.</li>
+                    </ol>
+                    <h3>REST request</h3>
+                    <ol>
+                        <li>Security and cache-control response headers are applied.</li>
+                        <li>The client IP rate limit is checked.</li>
+                        <li>Bearer authentication runs for every route except <code>/live</code> and <code>/health</code> when a key is configured.</li>
+                        <li>POST and PUT bodies are limited and parsed as JSON objects.</li>
+                        <li>The route calls the corresponding service and emits a JSON or metrics response.</li>
+                    </ol>
+                </section>
 
-        <section class="docs-section">
-            <h2>Request flow</h2>
-            <h3>MCP tool call</h3>
-            <ol>
-                <li>The SDK validates the registered Zod input schema.</li>
-                <li>The shared MCP client rate limit is checked.</li>
-                <li>The server selects the configured Neo service for the requested network.</li>
-                <li>A direct handler or delegated tool handler calls the service layer.</li>
-                <li>The result is serialized into MCP text content.</li>
-            </ol>
-            <h3>HTTP request</h3>
-            <ol>
-                <li>Security and cache-control response headers are applied.</li>
-                <li>The client IP rate limit is checked.</li>
-                <li>Bearer authentication runs for every route except <code>/live</code> and <code>/health</code> when a key is configured.</li>
-                <li>POST and PUT bodies are limited and parsed as JSON objects.</li>
-                <li>The route calls the corresponding service and emits a JSON or metrics response.</li>
-            </ol>
-        </section>
+                <section id="security-boundaries">
+                    <h2>Security boundaries</h2>
+                    <ul>
+                        <li>Both HTTP servers default to loopback. Each requires its own token of at least 32 bytes when bound to a non-loopback host.</li>
+                        <li><a href="/docs/api#local-signing">Optional local signing tools</a> require an explicit network, an idempotency key and approval of the exact intent fingerprint. The remote MCP service cannot sign.</li>
+                        <li>Signed transactions are rejected when combined system and network fees exceed the configured cap.</li>
+                        <li>Wallet records are stored under <code>WALLETS_DIR</code> with restrictive directory and file modes.</li>
+                        <li>Persisted private-key material is NEP-2 encrypted; stateless import does not write a wallet file.</li>
+                        <li>Contract metadata is resolved separately from on-chain deployment checks.</li>
+                        <li>Rate limiting is process-local and must be complemented by deployment-level network controls.</li>
+                    </ul>
+                </section>
 
-        <section class="docs-section">
-            <h2>Security boundaries</h2>
-            <ul>
-                <li>HTTP defaults to loopback; non-loopback startup requires an API key of at least 32 bytes.</li>
-                <li>MCP write paths require an explicit network and <code>confirm</code> as the JSON boolean <code>true</code>.</li>
-                <li>Signed transactions are rejected when combined system and network fees exceed the configured cap.</li>
-                <li>Wallet records are stored under <code>WALLETS_DIR</code> with restrictive directory and file modes.</li>
-                <li>Persisted private-key material is NEP-2 encrypted; stateless import does not write a wallet file.</li>
-                <li>Contract metadata is resolved separately from on-chain deployment checks.</li>
-                <li>Rate limiting is process-local and must be complemented by deployment-level network controls.</li>
-            </ul>
-        </section>
+                <section id="technology-baseline">
+                    <h2>Technology baseline</h2>
+                    <div class="table-wrap" role="region" tabindex="0" aria-label="Technology baseline">
+                        <table>
+                            <thead><tr><th scope="col">Component</th><th scope="col">Current baseline</th></tr></thead>
+                            <tbody>
+                                <tr><td>Node.js</td><td>22 or newer; CI also tests 24</td></tr>
+                                <tr><td>TypeScript</td><td>5.9</td></tr>
+                                <tr><td>MCP</td><td>2026-07-28 with the v2 server SDK</td></tr>
+                                <tr><td>Neo SDK</td><td><code>@cityofzion/neon-js</code> 5.9</td></tr>
+                                <tr><td>Validation</td><td>Zod 4 plus project validation helpers</td></tr>
+                                <tr><td>Testing</td><td>Jest 29 with ts-jest</td></tr>
+                                <tr><td>Containers</td><td>Node.js 22 Alpine, multi-stage production build</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
 
-        <section class="docs-section">
-            <h2>Technology baseline</h2>
-            <div class="table-wrap">
-                <table>
-                    <thead><tr><th>Component</th><th>Current baseline</th></tr></thead>
-                    <tbody>
-                        <tr><td>Node.js</td><td>22 or newer; CI also tests 24</td></tr>
-                        <tr><td>TypeScript</td><td>5.9</td></tr>
-                        <tr><td>MCP SDK</td><td>1.29</td></tr>
-                        <tr><td>Neo SDK</td><td><code>@cityofzion/neon-js</code> 5.9</td></tr>
-                        <tr><td>Validation</td><td>Zod 3.25 plus project validation helpers</td></tr>
-                        <tr><td>Testing</td><td>Jest 29 with ts-jest</td></tr>
-                        <tr><td>Containers</td><td>Node.js 22 Alpine, multi-stage production build</td></tr>
-                    </tbody>
-                </table>
-            </div>
-        </section>
+                <section id="operational-boundary">
+                    <h2>Operational boundary</h2>
+                    <div class="callout">The REST service exposes <code>/live</code>, RPC-aware <code>/health</code> and Prometheus-compatible <code>/metrics</code>. The remote MCP process exposes <code>/healthz</code>. Monitor each service separately.</div>
+                </section>
 
-        <section class="docs-section">
-            <h2>Operational boundary</h2>
-            <div class="callout">The application exposes <code>/live</code>, RPC-aware <code>/health</code>, and a small Prometheus-text-compatible <code>/metrics</code> response. It does not include a collector, dashboard, alerting system, tracing backend, cache layer, connection pool, circuit breaker, or cloud orchestration manifest.</div>
-        </section>
+            </article>
+        </div>
     </main>
 
-    <footer class="footer"><div class="footer-container"><div class="footer-bottom"><span>Neo MCP Server</span><span>MIT licensed</span></div></div></footer>
+    <footer class="footer">
+        <div class="wrap">
+            <nav class="footer-links" aria-label="More resources">
+                    <a href="/docs/getting-started">Get started</a>
+                    <a href="/docs/testing">Testing</a>
+                    <a href="/docs/deployment">Deployment</a>
+                    <a href="https://docs.neo.org/">Neo docs</a>
+                    <a href="https://modelcontextprotocol.io/">MCP protocol</a>
+                    <a href="https://www.npmjs.com/package/@r3e/neo-mcp">npm package</a>
+                    <a href="https://github.com/r3e-network/neo-mcp/discussions">Discussions</a>
+                    <a href="https://discord.gg/neo">Discord</a>
+            </nav>
+            <small>Neo MCP Server · R3E Network</small>
+        </div>
+    </footer>
 </body>
 </html>

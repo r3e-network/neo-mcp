@@ -12,9 +12,9 @@ website/
 │   └── index.html         # Documentation index
 ├── assets/
 │   ├── css/
-│   │   └── style.css      # Main stylesheet
+│   │   └── modern-theme.css  # Shared site stylesheet
 │   ├── js/
-│   │   └── main.js        # Main JavaScript functionality
+│   │   └── site.js           # Navigation, code copying and API filter
 │   ├── images/
 │   │   └── neo-logo.svg   # Neo N3 logo
 │   └── favicon.svg        # Site favicon
@@ -94,75 +94,22 @@ This provides:
 - Environment variables
 - Function testing (if added later)
 
-## 📝 Content Management
+## Updating the site
 
-### Updating Documentation
+The landing page, documentation, examples, release notes and 404 page are static HTML.
+Keep the top-level navigation, footer and skip link consistent. Use a single main heading
+and a section ID for every local contents link. Add public pages to `sitemap.xml` and
+map their extensionless URLs in `netlify.toml`.
 
-The website includes links to documentation that should be created in the `docs/` directory:
+- Edit `assets/css/modern-theme.css` for type, spacing, light and dark colors, and narrow layouts.
+- Edit `assets/js/site.js` for the menu, table labels, tool filtering and clipboard feedback.
+- Use `<pre data-label="…"><code>…</code></pre>` for a copyable example.
+- Keep the asset query versions in sync across pages when changing immutable assets.
+- Update the API tool directory with the public registry. The documentation tests compare tool names and chains directly.
 
-- `/docs/api` - API Reference (link to your API.md)
-- `/docs/getting-started` - Getting Started Guide
-- `/docs/architecture` - Architecture Documentation (link to your ARCHITECTURE.md)
-- `/docs/deployment` - Deployment Guide (link to your DEPLOYMENT.md)
-- `/docs/testing` - Testing Guide (link to your TESTING.md)
-- `/docs/networks` - Networks Guide (link to your NETWORKS.md)
-
-You can either:
-1. Create HTML versions of your markdown files
-2. Use a static site generator like Jekyll or Hugo
-3. Link directly to your GitHub repository files
-
-### Adding New Pages
-
-1. Create HTML files following the existing structure
-2. Include the same CSS and JS files
-3. Update navigation menus
-4. Add to `sitemap.xml`
-
-### Updating Styles
-
-Edit `assets/css/style.css` for styling changes. The CSS uses:
-- CSS Custom Properties (variables)
-- Modern CSS Grid and Flexbox
-- Responsive design patterns
-- Neo N3 brand colors
-
-### Adding Functionality
-
-Edit `assets/js/main.js` for JavaScript functionality. Current features:
-- Responsive navigation
-- Smooth scrolling
-- Copy code buttons
-- Tab switching
-- Scroll animations
-
-## 🎨 Customization
-
-### Brand Colors
-
-Update the CSS custom properties in `style.css`:
-
-```css
-:root {
-  --neo-green: #00ff88;
-  --neo-dark-green: #00cc6a;
-  --neo-dark: #0a0e1a;
-  /* ... other colors */
-}
-```
-
-### Logo and Images
-
-- Replace `assets/images/neo-logo.svg` with your logo
-- Update `assets/favicon.svg` with your favicon
-- Add new images to `assets/images/`
-
-### Content
-
-- Update links to point to your actual GitHub repository
-- Update NPM package links
-- Modify text content in HTML files
-- Update meta tags for SEO
+From the repository root, run `npm run test:unit -- --runInBand tests/documentation-surface.test.ts tests/website-navigation.test.ts`.
+Check narrow and wide windows at normal and enlarged text sizes. Test the menu with
+the keyboard, the tool filter with no matches, and copying when clipboard access is blocked.
 
 ## 🔍 SEO Optimization
 

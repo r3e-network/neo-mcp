@@ -2,196 +2,202 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>API Reference - Neo MCP Server</title>
-    <meta name="description" content="Reference for the 50 non-custodial Neo MCP tools, four resources, generic contract flow, and authenticated HTTP API.">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="color-scheme" content="light dark">
+    <title>API reference · Neo MCP</title>
+    <meta name="description" content="Find an MCP tool, check its supported chains or look up a REST route. The default tools leave transaction signing to your wallet.">
+    <meta property="og:title" content="API reference · Neo MCP">
+    <meta property="og:description" content="Find an MCP tool, check its supported chains or look up a REST route. The default tools leave transaction signing to your wallet.">
+    <meta property="og:type" content="website">
     <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/assets/css/modern-theme.css">
-    <style>
-        .docs-header { margin: 1.5rem 0 3rem; max-width: 820px; }
-        .docs-title { font-size: 2.75rem; line-height: 1.1; margin-bottom: 1rem; }
-        .docs-lead, .docs-section p, .docs-section li { color: var(--text-secondary); }
-        .docs-section { margin: 3rem 0; scroll-margin-top: 100px; }
-        .docs-section h2 { font-size: 1.65rem; margin-bottom: 1rem; }
-        .docs-section h3 { font-size: 1.15rem; margin: 1.5rem 0 .7rem; }
-        .jump-links { display: flex; flex-wrap: wrap; gap: .65rem; margin: 1.5rem 0; }
-        .jump-links a { color: var(--text-primary); text-decoration: none; border: 1px solid var(--border-primary); border-radius: 8px; padding: .5rem .75rem; }
-        .jump-links a:hover { border-color: var(--primary); }
-        .table-wrap { overflow-x: auto; border: 1px solid var(--border-primary); border-radius: 8px; }
-        table { width: 100%; border-collapse: collapse; min-width: 680px; }
-        th, td { text-align: left; padding: .8rem 1rem; border-bottom: 1px solid var(--border-secondary); vertical-align: top; }
-        th { background: var(--bg-tertiary); color: var(--text-primary); }
-        td { color: var(--text-secondary); }
-        td code { white-space: nowrap; }
-        pre { background: var(--bg-secondary); border: 1px solid var(--border-primary); border-radius: 8px; padding: 1rem; overflow-x: auto; margin: .8rem 0 1.2rem; }
-        code { font-family: var(--font-mono); color: var(--text-primary); }
-        .callout { border-left: 4px solid var(--primary); background: var(--bg-secondary); padding: 1.2rem 1.4rem; border-radius: 0 8px 8px 0; }
-        @media (max-width: 760px) { .docs-title { font-size: 2rem; } }
-    </style>
+    <link rel="stylesheet" href="/assets/css/modern-theme.css?v=2">
+    <script src="/assets/js/site.js?v=2" defer></script>
 </head>
 <body>
-    <nav class="nav">
-        <div class="nav-container">
-            <a href="/" class="nav-logo">Neo MCP</a>
-            <div class="nav-menu">
-                <a href="/" class="nav-link">Home</a>
-                <a href="/docs" class="nav-link">Docs</a>
-                <a href="/docs/api" class="nav-link active">API</a>
-                <a href="/docs/testing" class="nav-link">Testing</a>
-                <a href="https://github.com/r3e-network/neo-mcp" class="btn btn-primary" target="_blank" rel="noreferrer">GitHub</a>
-            </div>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="site-header">
+        <div class="wrap">
+            <nav class="site-nav" id="nav" aria-label="Main">
+                <a class="brand" href="/"><img src="/assets/favicon.svg" alt="" width="25" height="25">Neo MCP</a>
+                <button type="button" class="menu-toggle" aria-controls="site-links" aria-expanded="false" hidden>Menu</button>
+                <div class="site-links" id="site-links">
+                    <a href="/docs">Docs</a>
+                    <a href="/docs/api" aria-current="page">API</a>
+                    <a href="/examples">Examples</a>
+                    <a href="/changelog">Changelog</a>
+                    <a href="https://github.com/r3e-network/neo-mcp">GitHub</a>
+                </div>
+            </nav>
         </div>
-    </nav>
+    </header>
 
-    <main class="page-container">
-        <header class="docs-header">
-            <h1 class="docs-title">API reference</h1>
-            <p class="docs-lead">The server registers 50 non-custodial MCP tools across Neo N3 and Neo X, three fixed resources, one parameterized resource, and an optional authenticated HTTP transport.</p>
+    <main id="main" class="wrap" tabindex="-1">
+        <header class="page-intro">
+            <nav class="breadcrumb" aria-label="Breadcrumb"><a href="/docs">Docs</a></nav>
+            <h1>API reference</h1>
+            <p class="lead">Find an MCP tool, check its supported chains or look up a REST route. The default tools leave transaction signing to your wallet.</p>
         </header>
-
-        <nav class="jump-links" aria-label="API sections">
-            <a href="#mcp-format">MCP format</a>
-            <a href="#chains">Chains</a>
-            <a href="#tools">Tools</a>
-            <a href="#resources">Resources</a>
-            <a href="#contracts">Contract flow</a>
-            <a href="#http">HTTP</a>
-            <a href="#errors">Errors</a>
-        </nav>
-
-        <section class="docs-section" id="mcp-format">
-            <h2>MCP request and response</h2>
-            <pre><code>{
+        <div class="reading-layout">
+            <details class="contents">
+                <summary>On this page</summary>
+                <nav aria-label="On this page">
+                    <a href="#mcp-format">MCP request and response</a>
+                    <a href="#chains">Chain and network parameters</a>
+                    <a href="#tools">Registered tools</a>
+                    <a href="#resources">Resources</a>
+                    <a href="#contracts">Generic contract flow</a>
+                    <a href="#http">REST API</a>
+                    <a href="#errors">Errors</a>
+                </nav>
+            </details>
+            <article class="guide">
+                <section id="mcp-format">
+                    <h2>MCP request and response</h2>
+                    <p>Pass this object as the parameters of <code>tools/call</code> with MCP 2026-07-28. <a href="/docs/getting-started#client">Connect a client</a> if you haven’t set one up yet.</p>
+                    <pre data-label="tools/call parameters"><code>{
   "name": "get_block_height",
   "arguments": { "chain": "n3", "network": "testnet" }
 }</code></pre>
-            <p>Tool results are returned in MCP content. Most successful tools place formatted JSON in <code>content[0].text</code>.</p>
-            <pre><code>{
+                    <p>Tool results are returned in MCP content. Most successful tools place formatted JSON in <code>content[0].text</code>.</p>
+                    <pre data-label="Example result"><code>{
   "blockCount": 12346,
   "height": 12345,
   "network": "testnet"
 }</code></pre>
-            <p><code>blockCount</code> is the RPC count. The latest block index is <code>max(0, blockCount - 1)</code>.</p>
-        </section>
+                    <p><code>blockCount</code> is the RPC count. The latest block index is <code>max(0, blockCount - 1)</code>.</p>
+                </section>
 
-        <section class="docs-section" id="chains">
-            <h2>Chain and network parameters</h2>
-            <p>One tool covers both chains. Every tool that both chains implement takes a required <code>chain</code> discriminator; single-chain tools reject the chain they do not serve.</p>
-            <div class="table-wrap">
-                <table>
-                    <thead><tr><th>Parameter</th><th>Values</th><th>Notes</th></tr></thead>
-                    <tbody>
-                        <tr><td><code>chain</code></td><td><code>"n3"</code>, <code>"neox"</code></td><td>Neo N3 (native) or Neo X (EVM). Required on dual-chain tools.</td></tr>
-                        <tr><td><code>network</code></td><td><code>"mainnet"</code>, <code>"testnet"</code></td><td>Same two values on both chains; the server maps them onto each backend internally.</td></tr>
-                    </tbody>
-                </table>
-            </div>
-            <p>Node tools read live RPC on either network. Explorer analytics are backed by n3index for Neo N3 and Blockscout for Neo X; every network-capable tool pins <code>network</code>, while an endpoint that lacks testnet coverage rejects the request explicitly. Blockscout list endpoints are cursor-paginated, so <code>limit</code> and <code>skip</code> apply to Neo N3 explorer tools only.</p>
-        </section>
+                <section id="chains">
+                    <h2>Chain and network parameters</h2>
+                    <p>Tools that support both chains require a <code>chain</code> value. Single-chain tools reject other chains. For app actions, check the network identifiers returned by <code>get_app_capabilities</code>.</p>
+                    <div class="table-wrap" role="region" tabindex="0" aria-label="Chain and network parameters">
+                        <table>
+                            <thead><tr><th scope="col">Parameter</th><th scope="col">Values</th><th scope="col">Notes</th></tr></thead>
+                            <tbody>
+                                <tr><td><code>chain</code></td><td><code>"n3"</code>, <code>"neox"</code></td><td>Neo N3 (native) or Neo X (EVM). Required on dual-chain tools.</td></tr>
+                                <tr><td><code>network</code></td><td><code>"mainnet"</code>, <code>"testnet"</code></td><td>Same two values on both chains; the server maps them onto each backend internally.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <p>Node tools read live RPC on either network. Explorer analytics use the N3 indexer for Neo N3 and Blockscout or a configured Fura endpoint for Neo X. Results vary by backend. An endpoint without testnet coverage rejects the request explicitly. Blockscout list endpoints are cursor-paginated, so <code>limit</code> and <code>skip</code> apply to Neo N3 explorer tools only.</p>
+                </section>
 
-        <section class="docs-section" id="tools">
-            <h2>Registered tools</h2>
-            <div class="table-wrap">
-                <table>
-                    <thead><tr><th>Area</th><th>Tool</th><th>Chains</th><th>Purpose</th></tr></thead>
-                    <tbody>
-                        <tr><td>Meta</td><td><code>get_network_mode</code></td><td>&mdash;</td><td>Return configured mode, available networks, and default network.</td></tr>
-                        <tr><td>Meta</td><td><code>get_wallet</code></td><td>&mdash;</td><td>Return sanitized local wallet metadata; never keys, WIFs, or mnemonics.</td></tr>
-                        <tr><td>Data</td><td><code>inspect_neo_value</code></td><td>&mdash;</td><td>Classify Neo addresses, hashes, keys, NNS/NeoFS identifiers, and common encodings.</td></tr>
-                        <tr><td>Data</td><td><code>convert_neo_data</code></td><td>&mdash;</td><td>Convert UTF-8, hex, base64, VM integers, N3 addresses, and script hashes.</td></tr>
-                        <tr><td>Ecosystem</td><td><code>get_neo_service_info</code></td><td>&mdash;</td><td>Network-correct NNS, NeoFS, Oracle, and official bridge metadata and boundaries.</td></tr>
-                        <tr><td>Ecosystem</td><td><code>analyze_stablecoins</code></td><td>n3 / neox</td><td>Bounded USD name/symbol candidate discovery with token metadata and explicit issuer, reserve, redemption, bridge, and peg boundaries.</td></tr>
-                        <tr><td>Chain</td><td><code>get_chain_info</code></td><td>n3, neox</td><td>Height plus network identity (N3 validators, or the Neo X EVM chain id).</td></tr>
-                        <tr><td>Chain</td><td><code>get_block_height</code></td><td>n3, neox</td><td>Current block height and block count.</td></tr>
-                        <tr><td>Chain</td><td><code>get_block</code></td><td>n3, neox</td><td>Fetch a block by height/number or hash.</td></tr>
-                        <tr><td>Chain</td><td><code>get_transaction</code></td><td>n3, neox</td><td>Fetch a transaction by hash.</td></tr>
-                        <tr><td>Chain</td><td><code>get_transaction_status</code></td><td>n3, neox</td><td>Whether a transaction is known, confirmed, and executed successfully.</td></tr>
-                        <tr><td>Chain</td><td><code>get_application_log</code></td><td>n3</td><td>Executions, notifications, and consumed GAS for a transaction hash.</td></tr>
-                        <tr><td>Chain</td><td><code>wait_for_transaction</code></td><td>n3</td><td>Poll for confirmation with optional application log.</td></tr>
-                        <tr><td>Accounts</td><td><code>get_balance</code></td><td>n3, neox</td><td>NEO, GAS, and NEP-17 balances on Neo N3; native GAS balance on Neo X.</td></tr>
-                        <tr><td>Accounts</td><td><code>get_unclaimed_gas</code></td><td>n3</td><td>Claimable GAS for an address.</td></tr>
-                        <tr><td>Accounts</td><td><code>get_nep17_transfers</code></td><td>n3</td><td>NEP-17 transfer history from live RPC.</td></tr>
-                        <tr><td>Accounts</td><td><code>get_nep11_balances</code></td><td>n3</td><td>NEP-11 (NFT) balances from live RPC.</td></tr>
-                        <tr><td>Accounts</td><td><code>get_nep11_transfers</code></td><td>n3</td><td>NEP-11 (NFT) transfer history from live RPC.</td></tr>
-                        <tr><td>Accounts</td><td><code>summarize_account_activity</code></td><td>n3</td><td>Server-computed inflow/outflow per asset, counts, ranked counterparties, claimable GAS, data-through block and truncation flags for a window.</td></tr>
-                        <tr><td>VM</td><td><code>decode_neo_script</code></td><td>n3</td><td>Deterministic NeoVM opcode, operand, offset, syscall, and category decoding.</td></tr>
-                        <tr><td>Ecosystem</td><td><code>query_nns</code></td><td>n3</td><td>Network-correct NNS availability, price, owner, properties, expiration, and records.</td></tr>
-                        <tr><td>Ecosystem</td><td><code>query_neofs</code></td><td>n3</td><td>Bounded NeoFS network/container/account reads and canonical object links.</td></tr>
-                        <tr><td>Ecosystem</td><td><code>get_oracle_info</code></td><td>n3</td><td>Native Oracle response price and contract-callback request boundary.</td></tr>
-                        <tr><td>Contracts</td><td><code>call_contract</code></td><td>n3, neox</td><td>Read-only call: <code>invokefunction</code> on Neo N3, <code>eth_call</code> on Neo X.</td></tr>
-                        <tr><td>Contracts</td><td><code>get_contract_info</code></td><td>n3, neox</td><td>Manifest/ABI and known-name resolution on Neo N3; verified source on Neo X.</td></tr>
-                        <tr><td>Contracts</td><td><code>get_contract_status</code></td><td>n3</td><td>Resolve a reference and check current on-chain deployment status.</td></tr>
-                        <tr><td>Contracts</td><td><code>list_famous_contracts</code></td><td>n3</td><td>Well-known contracts this server can resolve by name.</td></tr>
-                        <tr><td>Fees</td><td><code>estimate_transfer_fees</code></td><td>n3</td><td>Network and system fees for a NEP-17 transfer, without broadcasting.</td></tr>
-                        <tr><td>Fees</td><td><code>estimate_invoke_fees</code></td><td>n3</td><td>Network and system fees for a contract invocation.</td></tr>
-                        <tr><td>Construct</td><td><code>simulate_call</code></td><td>n3, neox</td><td>Read-only preview: N3 test-invoke state and gasConsumed, or an EVM call result.</td></tr>
-                        <tr><td>Construct</td><td><code>build_transfer</code></td><td>n3, neox</td><td>UNSIGNED transfer proposal: NeoLine dapi payload, or an unsigned EVM transaction.</td></tr>
-                        <tr><td>Construct</td><td><code>build_contract_call</code></td><td>n3, neox</td><td>UNSIGNED invocation proposal for wallet-side signing.</td></tr>
-                        <tr><td>Construct</td><td><code>build_vote</code></td><td>n3</td><td>UNSIGNED native NEO vote/unvote proposal, returned only after a true simulation result.</td></tr>
-                        <tr><td>Construct</td><td><code>build_nns_operation</code></td><td>n3</td><td>UNSIGNED network-correct NNS register, renew, record, delete, or transfer proposal.</td></tr>
-                        <tr><td>Explorer</td><td><code>explorer_get_address</code></td><td>n3, neox</td><td>Indexed account summary: balances, type, tags, first-seen.</td></tr>
-                        <tr><td>Explorer AI</td><td><code>analyze_neox_transaction</code></td><td>neox</td><td>Bounded transaction, logs, internal calls, token transfers, and state changes with explicit availability.</td></tr>
-                        <tr><td>Explorer AI</td><td><code>analyze_neox_block</code></td><td>neox</td><td>Block facts plus a bounded page of included transactions and pagination evidence.</td></tr>
-                        <tr><td>Explorer AI</td><td><code>analyze_neox_address</code></td><td>neox</td><td>Account summary, counters, recent activity, token flows, internal calls, and balances.</td></tr>
-                        <tr><td>Explorer AI</td><td><code>analyze_neox_contract</code></td><td>neox</td><td>Proxy/account metadata, verified source and ABI, counters, recent activity, transfers, and logs.</td></tr>
-                        <tr><td>Explorer AI</td><td><code>analyze_neox_token</code></td><td>neox</td><td>Token metadata, counters, bounded holders, transfers, and NFT instances when available.</td></tr>
-                        <tr><td>Explorer</td><td><code>analyze_address</code></td><td>n3</td><td>Evidence-backed identity, relationships, co-signers, contract activity, behavioral signals, and sample limits.</td></tr>
-                        <tr><td>Explorer</td><td><code>analyze_address_connection</code></td><td>n3</td><td>Direct, co-signed, and shared-counterparty evidence between two addresses with explicit non-exhaustive sample limits.</td></tr>
-                        <tr><td>Explorer</td><td><code>analyze_account_graph</code></td><td>n3</td><td>Offline replayable transfer graph with exact per-asset flows, curated identity metadata, and explicit materialization coverage.</td></tr>
-                        <tr><td>Explorer</td><td><code>analyze_consensus_health</code></td><td>n3</td><td>Deterministic expected-primary misses, view-change streaks, fallback producers, validator names, and freshness boundaries.</td></tr>
-                        <tr><td>Explorer</td><td><code>analyze_transaction</code></td><td>n3</td><td>Deterministic status, exact GAS fees, signers, decimal-safe transfers, and bounded contract events.</td></tr>
-                        <tr><td>Explorer</td><td><code>investigate_transactions</code></td><td>n3</td><td>One to twelve transactions composed into an immutable timeline and observed relationship evidence set with explicit sampling limits.</td></tr>
-                        <tr><td>Explorer</td><td><code>analyze_contract</code></td><td>n3</td><td>Network-scoped ABI, Manifest permissions and trusts, NEF tokens, update state, source-verification status, and deterministic static evidence.</td></tr>
-                        <tr><td>Explorer</td><td><code>analyze_contract_upgrades</code></td><td>n3</td><td>Immutable version artifacts, exact historical coverage, and structural ABI compatibility changes without inferring storage compatibility.</td></tr>
-                        <tr><td>Explorer</td><td><code>get_contract_source_verification</code></td><td>n3</td><td>Immutable source bundle, compiler recipe, and exact artifact hashes scoped to one network and update counter.</td></tr>
-                        <tr><td>Explorer</td><td><code>inspect_contract_code</code></td><td>n3</td><td>Paginated NeoVM opcode annotations, ABI method ownership, bounded operands, syscalls, and static control-flow targets.</td></tr>
-                        <tr><td>Explorer</td><td><code>explorer_list_address_transactions</code></td><td>n3, neox</td><td>Transactions involving an address, newest first.</td></tr>
-                        <tr><td>Explorer</td><td><code>explorer_list_address_transfers</code></td><td>n3, neox</td><td>Token transfers: NEP-17 on Neo N3, ERC-20/721/1155 on Neo X.</td></tr>
-                        <tr><td>Explorer</td><td><code>explorer_list_address_assets</code></td><td>n3</td><td>Assets held by an address, with balances.</td></tr>
-                        <tr><td>Explorer</td><td><code>explorer_list_token_holders</code></td><td>n3, neox</td><td>Holders of a token contract, with balances.</td></tr>
-                        <tr><td>Explorer</td><td><code>explorer_search</code></td><td>n3, neox</td><td>Full-text search over blocks, transactions, addresses, tokens, contracts.</td></tr>
-                        <tr><td>Explorer</td><td><code>query_explorer</code></td><td>n3, neox</td><td>One vetted read-only endpoint from the chain catalog (n3index or Blockscout).</td></tr>
-                        <tr><td>Explorer</td><td><code>query_explorer_find</code></td><td>n3</td><td>Constrained filter over one allowlisted collection; gated off by default.</td></tr>
-                        <tr><td>Explorer</td><td><code>query_explorer_graphql</code></td><td>neox</td><td>Blockscout GraphQL read query; gated off by default, no mutations.</td></tr>
-                    </tbody>
-                </table>
-            </div>
-            <div class="callout" style="margin-top: 1rem;"><strong>Non-custodial by construction:</strong> none of the 56 default tools holds a private key, signs, or broadcasts. The <code>build_*</code> tools return UNSIGNED, successfully simulated proposals that a wallet reviews and signs; key custody and broadcast stay with the user. Wallet creation and import are never exposed over MCP.</div>
-            <h3>Optional local signing tools</h3>
-            <p>A locally launched stdio server with <code>NEO_ENABLE_WRITES=true</code> and a <code>NEO_SIGNER_WIF_FILE</code> registers four additional tools that sign with that owner-supplied key. They are annotated destructive and idempotent, require an <code>idempotencyKey</code> and an explicit <code>network</code>, and require the caller to accept the exact returned intent fingerprint. They never accept WIFs, private keys, or passwords as arguments.</p>
-            <p>The remote MCP HTTP transport rejects this configuration and stays read-only regardless of the setting, so a hosted server never signs on a user's behalf.</p>
-            <h3>Fee estimate fields</h3>
-            <pre><code>{
+                <section id="tools">
+                    <h2>Registered tools</h2>
+                    <div class="filter-tools" role="search" aria-label="Tool directory" hidden>
+                        <label for="tool-filter">Filter tools</label>
+                        <input type="search" id="tool-filter" placeholder="Name, chain or task" autocomplete="off" spellcheck="false" aria-controls="tool-table">
+                        <button type="button" hidden>Clear</button>
+                        <output for="tool-filter" aria-live="polite"></output>
+                    </div>
+                    <div class="table-wrap" role="region" tabindex="0" aria-label="Registered tools">
+                        <table id="tool-table">
+                            <thead><tr><th scope="col">Area</th><th scope="col">Tool</th><th scope="col">Chains</th><th scope="col">Purpose</th></tr></thead>
+                            <tbody>
+                                <tr><td>Meta</td><td><code>get_network_mode</code></td><td>&mdash;</td><td>Return configured mode, available networks, and default network.</td></tr>
+                                <tr><td>Meta</td><td><code>get_wallet</code></td><td>&mdash;</td><td>Return sanitized local wallet metadata; never keys, WIFs, or mnemonics.</td></tr>
+                                <tr><td>Apps</td><td><code>list_apps</code></td><td>—</td><td>Find Neo apps and games by name, kind or network.</td></tr>
+                                <tr><td>Apps</td><td><code>get_app_capabilities</code></td><td>—</td><td>Inspect a verified release and the networks each action supports.</td></tr>
+                                <tr><td>Apps</td><td><code>list_skills</code></td><td>—</td><td>Search verified skills and their supported networks.</td></tr>
+                                <tr><td>Apps</td><td><code>draft_app_intent</code></td><td>—</td><td>Prepare an unsigned app action for a compatible network.</td></tr>
+                                <tr><td>Accounts</td><td><code>resolve_recipient</code></td><td>n3</td><td>Check an N3 address or resolve a .neo name for a transfer.</td></tr>
+                                <tr><td>Accounts</td><td><code>request_account_watch</code></td><td>n3</td><td>Send a verification email only after an explicit request. The recipient confirms the watch.</td></tr>
+                                <tr><td>Explorer</td><td><code>query_neox_fura</code></td><td>neox</td><td>Query a configured Neo X Fura analytics topic in read-only mode.</td></tr>
+                                <tr><td>Data</td><td><code>inspect_neo_value</code></td><td>&mdash;</td><td>Classify Neo addresses, hashes, keys, NNS/NeoFS identifiers, and common encodings.</td></tr>
+                                <tr><td>Data</td><td><code>convert_neo_data</code></td><td>&mdash;</td><td>Convert UTF-8, hex, base64, VM integers, N3 addresses, and script hashes.</td></tr>
+                                <tr><td>Ecosystem</td><td><code>get_neo_service_info</code></td><td>&mdash;</td><td>Network-correct NNS, NeoFS, Oracle, and official bridge metadata and boundaries.</td></tr>
+                                <tr><td>Ecosystem</td><td><code>analyze_stablecoins</code></td><td>n3 / neox</td><td>Bounded USD name/symbol candidate discovery with token metadata and explicit issuer, reserve, redemption, bridge, and peg boundaries.</td></tr>
+                                <tr><td>Chain</td><td><code>get_chain_info</code></td><td>n3, neox</td><td>Height plus network identity (N3 validators, or the Neo X EVM chain id).</td></tr>
+                                <tr><td>Chain</td><td><code>get_block_height</code></td><td>n3, neox</td><td>Current block height and block count.</td></tr>
+                                <tr><td>Chain</td><td><code>get_block</code></td><td>n3, neox</td><td>Fetch a block by height/number or hash.</td></tr>
+                                <tr><td>Chain</td><td><code>get_transaction</code></td><td>n3, neox</td><td>Fetch a transaction by hash.</td></tr>
+                                <tr><td>Chain</td><td><code>get_transaction_status</code></td><td>n3, neox</td><td>Whether a transaction is known, confirmed, and executed successfully.</td></tr>
+                                <tr><td>Chain</td><td><code>get_application_log</code></td><td>n3</td><td>Executions, notifications, and consumed GAS for a transaction hash.</td></tr>
+                                <tr><td>Chain</td><td><code>wait_for_transaction</code></td><td>n3</td><td>Poll for confirmation with optional application log.</td></tr>
+                                <tr><td>Accounts</td><td><code>get_balance</code></td><td>n3, neox</td><td>NEO, GAS, and NEP-17 balances on Neo N3; native GAS balance on Neo X.</td></tr>
+                                <tr><td>Accounts</td><td><code>get_unclaimed_gas</code></td><td>n3</td><td>Claimable GAS for an address.</td></tr>
+                                <tr><td>Accounts</td><td><code>get_nep17_transfers</code></td><td>n3</td><td>NEP-17 transfer history from live RPC.</td></tr>
+                                <tr><td>Accounts</td><td><code>get_nep11_balances</code></td><td>n3</td><td>NEP-11 (NFT) balances from live RPC.</td></tr>
+                                <tr><td>Accounts</td><td><code>get_nep11_transfers</code></td><td>n3</td><td>NEP-11 (NFT) transfer history from live RPC.</td></tr>
+                                <tr><td>Accounts</td><td><code>summarize_account_activity</code></td><td>n3</td><td>Server-computed inflow/outflow per asset, counts, ranked counterparties, claimable GAS, data-through block and truncation flags for a window.</td></tr>
+                                <tr><td>VM</td><td><code>decode_neo_script</code></td><td>n3</td><td>Deterministic NeoVM opcode, operand, offset, syscall, and category decoding.</td></tr>
+                                <tr><td>Ecosystem</td><td><code>query_nns</code></td><td>n3</td><td>Network-correct NNS availability, price, owner, properties, expiration, and records.</td></tr>
+                                <tr><td>Ecosystem</td><td><code>query_neofs</code></td><td>n3</td><td>Bounded NeoFS network/container/account reads and canonical object links.</td></tr>
+                                <tr><td>Ecosystem</td><td><code>get_oracle_info</code></td><td>n3</td><td>Native Oracle response price and contract-callback request boundary.</td></tr>
+                                <tr><td>Contracts</td><td><code>call_contract</code></td><td>n3, neox</td><td>Read-only call: <code>invokefunction</code> on Neo N3, <code>eth_call</code> on Neo X.</td></tr>
+                                <tr><td>Contracts</td><td><code>get_contract_info</code></td><td>n3, neox</td><td>Manifest/ABI and known-name resolution on Neo N3; verified source on Neo X.</td></tr>
+                                <tr><td>Contracts</td><td><code>get_contract_status</code></td><td>n3</td><td>Resolve a reference and check current on-chain deployment status.</td></tr>
+                                <tr><td>Contracts</td><td><code>list_famous_contracts</code></td><td>n3</td><td>Well-known contracts this server can resolve by name.</td></tr>
+                                <tr><td>Fees</td><td><code>estimate_transfer_fees</code></td><td>n3</td><td>Network and system fees for a NEP-17 transfer, without broadcasting.</td></tr>
+                                <tr><td>Fees</td><td><code>estimate_invoke_fees</code></td><td>n3</td><td>Network and system fees for a contract invocation.</td></tr>
+                                <tr><td>Construct</td><td><code>simulate_call</code></td><td>n3, neox</td><td>Read-only preview: N3 test-invoke state and gasConsumed, or an EVM call result.</td></tr>
+                                <tr><td>Construct</td><td><code>build_transfer</code></td><td>n3, neox</td><td>UNSIGNED transfer proposal: NeoLine dapi payload, or an unsigned EVM transaction.</td></tr>
+                                <tr><td>Construct</td><td><code>build_contract_call</code></td><td>n3, neox</td><td>UNSIGNED invocation proposal for wallet-side signing.</td></tr>
+                                <tr><td>Construct</td><td><code>build_vote</code></td><td>n3</td><td>UNSIGNED native NEO vote/unvote proposal, returned only after a true simulation result.</td></tr>
+                                <tr><td>Construct</td><td><code>build_nns_operation</code></td><td>n3</td><td>UNSIGNED network-correct NNS register, renew, record, delete, or transfer proposal.</td></tr>
+                                <tr><td>Explorer</td><td><code>explorer_get_address</code></td><td>n3, neox</td><td>Indexed account summary: balances, type, tags, first-seen.</td></tr>
+                                <tr><td>Explorer AI</td><td><code>analyze_neox_transaction</code></td><td>neox</td><td>Bounded transaction, logs, internal calls, token transfers, and state changes with explicit availability.</td></tr>
+                                <tr><td>Explorer AI</td><td><code>analyze_neox_block</code></td><td>neox</td><td>Block facts plus a bounded page of included transactions and pagination evidence.</td></tr>
+                                <tr><td>Explorer AI</td><td><code>analyze_neox_address</code></td><td>neox</td><td>Account summary, counters, recent activity, token flows, internal calls, and balances.</td></tr>
+                                <tr><td>Explorer AI</td><td><code>analyze_neox_contract</code></td><td>neox</td><td>Proxy/account metadata, verified source and ABI, counters, recent activity, transfers, and logs.</td></tr>
+                                <tr><td>Explorer AI</td><td><code>analyze_neox_token</code></td><td>neox</td><td>Token metadata, counters, bounded holders, transfers, and NFT instances when available.</td></tr>
+                                <tr><td>Explorer</td><td><code>analyze_address</code></td><td>n3, neox</td><td>Evidence-backed identity, relationships, co-signers, contract activity, behavioral signals, and sample limits.</td></tr>
+                                <tr><td>Explorer</td><td><code>analyze_address_connection</code></td><td>n3, neox</td><td>Direct, co-signed, and shared-counterparty evidence between two addresses with explicit non-exhaustive sample limits.</td></tr>
+                                <tr><td>Explorer</td><td><code>analyze_account_graph</code></td><td>n3, neox</td><td>Offline replayable transfer graph with exact per-asset flows, curated identity metadata, and explicit materialization coverage.</td></tr>
+                                <tr><td>Explorer</td><td><code>analyze_consensus_health</code></td><td>n3</td><td>Deterministic expected-primary misses, view-change streaks, fallback producers, validator names, and freshness boundaries.</td></tr>
+                                <tr><td>Explorer</td><td><code>analyze_transaction</code></td><td>n3</td><td>Deterministic status, exact GAS fees, signers, decimal-safe transfers, and bounded contract events.</td></tr>
+                                <tr><td>Explorer</td><td><code>investigate_transactions</code></td><td>n3</td><td>One to twelve transactions composed into an immutable timeline and observed relationship evidence set with explicit sampling limits.</td></tr>
+                                <tr><td>Explorer</td><td><code>analyze_contract</code></td><td>n3, neox</td><td>Network-scoped ABI, Manifest permissions and trusts, NEF tokens, update state, source-verification status, and deterministic static evidence.</td></tr>
+                                <tr><td>Explorer</td><td><code>analyze_contract_upgrades</code></td><td>n3</td><td>Immutable version artifacts, exact historical coverage, and structural ABI compatibility changes without inferring storage compatibility.</td></tr>
+                                <tr><td>Explorer</td><td><code>get_contract_source_verification</code></td><td>n3</td><td>Immutable source bundle, compiler recipe, and exact artifact hashes scoped to one network and update counter.</td></tr>
+                                <tr><td>Explorer</td><td><code>inspect_contract_code</code></td><td>n3</td><td>Paginated NeoVM opcode annotations, ABI method ownership, bounded operands, syscalls, and static control-flow targets.</td></tr>
+                                <tr><td>Explorer</td><td><code>explorer_list_address_transactions</code></td><td>n3, neox</td><td>Transactions involving an address, newest first.</td></tr>
+                                <tr><td>Explorer</td><td><code>explorer_list_address_transfers</code></td><td>n3, neox</td><td>Token transfers: NEP-17 on Neo N3, ERC-20/721/1155 on Neo X.</td></tr>
+                                <tr><td>Explorer</td><td><code>explorer_list_address_assets</code></td><td>n3, neox</td><td>Assets held by an address, with balances.</td></tr>
+                                <tr><td>Explorer</td><td><code>explorer_list_token_holders</code></td><td>n3, neox</td><td>Holders of a token contract, with balances.</td></tr>
+                                <tr><td>Explorer</td><td><code>explorer_search</code></td><td>n3, neox</td><td>Full-text search over blocks, transactions, addresses, tokens, contracts.</td></tr>
+                                <tr><td>Explorer</td><td><code>query_explorer</code></td><td>n3, neox</td><td>One vetted read-only endpoint from the chain catalog (n3index or Blockscout).</td></tr>
+                                <tr><td>Explorer</td><td><code>query_explorer_find</code></td><td>n3</td><td>Constrained filter over one allowlisted collection; gated off by default.</td></tr>
+                                <tr><td>Explorer</td><td><code>query_explorer_graphql</code></td><td>neox</td><td>Blockscout GraphQL read query; gated off by default, no mutations.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="callout"><strong>Default tools</strong> never hold private keys, sign or broadcast transactions. The <code>build_*</code> tools return unsigned proposals for wallet review. Wallet creation and import are never exposed over MCP.</div>
+                    <p>When configured, <code>request_account_watch</code> can send a verification email. It cannot activate a watch by itself.</p>
+                    <h3 id="local-signing">Optional local signing tools</h3>
+                    <p><code>transfer_assets</code>, <code>claim_gas</code>, <code>invoke_contract_write</code> and <code>deploy_contract</code> are available only with local signing enabled.</p>
+                    <p>The <a href="/examples/wallet#configure-local-signing">local stdio setup</a> requires <code>NEO_ENABLE_WRITES=true</code>, an owner-only <code>NEO_SIGNER_WIF_FILE</code>, a durable write journal and a separate <code>NEO_MCP_REQUEST_STATE_KEY</code>. Each operation needs an <code>idempotencyKey</code>, an explicit <code>network</code> and approval of the returned fingerprint through <code>input_required</code>. Never send WIFs, private keys or passwords in a tool call.</p>
+                    <p>The <a href="/docs/getting-started#remote-mcp">remote MCP transport</a> rejects this configuration and cannot sign on a user’s behalf.</p>
+                    <h3>Fee estimate fields</h3>
+                    <pre data-label="Example fee estimate"><code>{
   "networkFeeDatos": "10000000",
   "systemFeeDatos": "5000000",
   "networkFeeGas": "0.1",
   "systemFeeGas": "0.05"
 }</code></pre>
-            <p>The datos fields are exact integer decimal strings; the GAS fields are formatted decimal strings. Estimates are advisory: the signing wallet decides the fees it actually attaches.</p>
-        </section>
+                    <p>The datos fields are exact integer decimal strings; the GAS fields are formatted decimal strings. Estimates are advisory: the signing wallet decides the fees it actually attaches.</p>
+                </section>
 
-        <section class="docs-section" id="resources">
-            <h2>Resources</h2>
-            <div class="table-wrap">
-                <table>
-                    <thead><tr><th>URI</th><th>Behavior</th></tr></thead>
-                    <tbody>
-                        <tr><td><code>neo://network/status</code></td><td>Status for the default configured network.</td></tr>
-                        <tr><td><code>neo://mainnet/status</code></td><td>Mainnet status when mainnet is enabled.</td></tr>
-                        <tr><td><code>neo://testnet/status</code></td><td>Testnet status when testnet is enabled.</td></tr>
-                        <tr><td><code>neo://block/{height}</code></td><td>Parameterized block lookup on the default network.</td></tr>
-                    </tbody>
-                </table>
-            </div>
-        </section>
+                <section id="resources">
+                    <h2>Resources</h2>
+                    <div class="table-wrap" role="region" tabindex="0" aria-label="Resources">
+                        <table>
+                            <thead><tr><th scope="col">URI</th><th scope="col">Behavior</th></tr></thead>
+                            <tbody>
+                                <tr><td><code>neo://network/status</code></td><td>Status for the default configured network.</td></tr>
+                                <tr><td><code>neo://mainnet/status</code></td><td>Mainnet status when mainnet is enabled.</td></tr>
+                                <tr><td><code>neo://testnet/status</code></td><td>Testnet status when testnet is enabled.</td></tr>
+                                <tr><td><code>neo://block/{height}</code></td><td>Parameterized block lookup on the default network.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
 
-        <section class="docs-section" id="contracts">
-            <h2>Generic contract flow</h2>
-            <p>On Neo N3 a contract reference can be a known name, script hash, or Neo address. Resolve and verify the reference on the selected network before calling it. Local names and descriptions are not deployment or protocol guarantees.</p>
-            <pre><code>{
+                <section id="contracts">
+                    <h2>Generic contract flow</h2>
+                    <p>Replace the illustrative hash and address with values on your chosen network. Supply typed arguments from the contract manifest for operations that require them.</p>
+                    <p>On Neo N3 a contract reference can be a known name, script hash, or Neo address. Resolve and verify the reference on the selected network before calling it. Local names and descriptions are not deployment or protocol guarantees.</p>
+                    <pre data-label="Check contract status"><code>{
   "name": "get_contract_status",
   "arguments": {
     "chain": "n3",
@@ -199,9 +205,9 @@
     "contract": "0x0123456789abcdef0123456789abcdef01234567"
   }
 }</code></pre>
-            <h3>Read a contract</h3>
-            <p>On Neo N3 this is an <code>invokefunction</code> test invoke with typed <code>args</code>. On Neo X it is an <code>eth_call</code> against a checksummed <code>0x</code> address.</p>
-            <pre><code>{
+                    <h3>Read a contract</h3>
+                    <p>On Neo N3 this is an <code>invokefunction</code> test invoke with typed <code>args</code>. On Neo X it is an <code>eth_call</code> against a checksummed <code>0x</code> address.</p>
+                    <pre data-label="Read a contract"><code>{
   "name": "call_contract",
   "arguments": {
     "chain": "n3",
@@ -211,9 +217,9 @@
     "args": []
   }
 }</code></pre>
-            <h3>Propose a write</h3>
-            <p>Writes are never executed server-side. <code>build_contract_call</code> returns an unsigned proposal plus the read-only simulation behind it, so a wallet can review the effect before signing.</p>
-            <pre><code>{
+                    <h3>Propose a write</h3>
+                    <p>With the default server, <code>build_contract_call</code> returns an unsigned proposal plus the read-only simulation behind it, so a wallet can review the effect before signing.</p>
+                    <pre data-label="Draft an unsigned call"><code>{
   "name": "build_contract_call",
   "arguments": {
     "chain": "n3",
@@ -224,39 +230,39 @@
     "args": []
   }
 }</code></pre>
-        </section>
+                </section>
 
-        <section class="docs-section" id="http">
-            <h2>HTTP transport</h2>
-            <p>HTTP binds to <code>127.0.0.1:3000</code> by default and requires one Neo network. A non-loopback host requires <code>HTTP_API_KEY</code>; every configured key must contain at least 32 bytes.</p>
-            <p>When a key is configured, every route except <code>GET /live</code> and <code>GET /health</code> requires:</p>
-            <pre><code>Authorization: Bearer &lt;HTTP_API_KEY&gt;</code></pre>
-            <p>POST and PUT bodies must be JSON objects. <code>HTTP_MAX_BODY_BYTES</code> defaults to 1 MiB. <code>HTTP_CORS_ORIGINS</code> is an exact comma-separated origin allowlist; wildcard CORS is not supported.</p>
-            <h3>Selected routes</h3>
-            <div class="table-wrap">
-                <table>
-                    <thead><tr><th>Method</th><th>Path</th><th>Notes</th></tr></thead>
-                    <tbody>
-                        <tr><td>GET</td><td><code>/live</code></td><td>Unauthenticated process liveness; does not call Neo RPC.</td></tr>
-                        <tr><td>GET</td><td><code>/health</code></td><td>Unauthenticated RPC readiness check.</td></tr>
-                        <tr><td>GET</td><td><code>/metrics</code></td><td>Bearer-protected when a key is set.</td></tr>
-                        <tr><td>GET</td><td><code>/api/blockchain/height</code></td><td>Returns <code>blockCount</code> and <code>height</code>.</td></tr>
-                        <tr><td>GET</td><td><code>/api/blocks/:hashOrHeight</code></td><td>Fetch block details.</td></tr>
-                        <tr><td>GET</td><td><code>/api/transactions/:txid</code></td><td>Fetch transaction details.</td></tr>
-                        <tr><td>POST</td><td><code>/api/contracts/invoke</code></td><td>Read-only invocation; rejects private key and confirmation fields.</td></tr>
-                        <tr><td>POST</td><td><code>/api/transfers</code></td><td>Reserves a transfer intent; returns <code>202</code>.</td></tr>
-                        <tr><td>POST</td><td><code>/api/accounts/claim-gas</code></td><td>Reserves a GAS claim intent; returns <code>202</code>.</td></tr>
-                        <tr><td>POST</td><td><code>/api/contracts/invoke/write</code></td><td>Reserves a contract write intent; explicit <code>scriptHash</code> only.</td></tr>
-                        <tr><td>POST</td><td><code>/api/contracts/deploy</code></td><td>Reserves a deployment intent; needs a serialized <code>nef</code> and manifest.</td></tr>
-                        <tr><td>GET</td><td><code>/api/write-intents/:intentId</code></td><td>Read a reserved intent and its current state.</td></tr>
-                        <tr><td>POST</td><td><code>/api/write-intents/:intentId/approve</code></td><td>Approves and executes the intent; separate approval key.</td></tr>
-                    </tbody>
-                </table>
-            </div>
-            <h3>Write intents</h3>
-            <p>State-changing routes never accept a key. They require <code>NEO_ENABLE_WRITES=true</code> and <code>NEO_SIGNER_WIF_FILE</code> on the server, an <code>Idempotency-Key</code> header, and a <code>network</code> matching the one the HTTP server was started with. Any <code>wif</code>, <code>privateKey</code>, <code>password</code>, <code>key</code>, or legacy <code>confirm</code> field in the body is rejected with <code>400</code>.</p>
-            <p>A successful reservation returns <code>202</code> with the intent, not a transaction:</p>
-            <pre><code>{
+                <section id="http">
+                    <h2>REST API</h2>
+                    <p>The REST service binds to <code>127.0.0.1:3000</code> by default and requires one Neo network. A non-loopback host requires <code>HTTP_API_KEY</code>; every configured key must contain at least 32 bytes.</p>
+                    <p>When a key is configured, use this header for reads. <code>GET /live</code> and <code>GET /health</code> remain public. Write approval requires a separate credential.</p>
+                    <pre data-label="Authorization header"><code>Authorization: Bearer &lt;HTTP_API_KEY&gt;</code></pre>
+                    <p>POST and PUT bodies must be JSON objects. <code>HTTP_MAX_BODY_BYTES</code> defaults to 1 MiB. <code>HTTP_CORS_ORIGINS</code> is an exact comma-separated origin allowlist; wildcard CORS is not supported.</p>
+                    <h3>Selected routes</h3>
+                    <div class="table-wrap" role="region" tabindex="0" aria-label="REST API">
+                        <table>
+                            <thead><tr><th scope="col">Method</th><th scope="col">Path</th><th scope="col">Notes</th></tr></thead>
+                            <tbody>
+                                <tr><td>GET</td><td><code>/live</code></td><td>Unauthenticated process liveness; does not call Neo RPC.</td></tr>
+                                <tr><td>GET</td><td><code>/health</code></td><td>Unauthenticated RPC readiness check.</td></tr>
+                                <tr><td>GET</td><td><code>/metrics</code></td><td>Bearer-protected when a key is set.</td></tr>
+                                <tr><td>GET</td><td><code>/api/blockchain/height</code></td><td>Returns <code>blockCount</code> and <code>height</code>.</td></tr>
+                                <tr><td>GET</td><td><code>/api/blocks/:hashOrHeight</code></td><td>Fetch block details.</td></tr>
+                                <tr><td>GET</td><td><code>/api/transactions/:txid</code></td><td>Fetch transaction details.</td></tr>
+                                <tr><td>POST</td><td><code>/api/contracts/invoke</code></td><td>Read-only invocation; rejects private key and confirmation fields.</td></tr>
+                                <tr><td>POST</td><td><code>/api/transfers</code></td><td>Reserves a transfer intent; returns <code>202</code>.</td></tr>
+                                <tr><td>POST</td><td><code>/api/accounts/claim-gas</code></td><td>Reserves a GAS claim intent; returns <code>202</code>.</td></tr>
+                                <tr><td>POST</td><td><code>/api/contracts/invoke/write</code></td><td>Reserves a contract write intent; explicit <code>scriptHash</code> only.</td></tr>
+                                <tr><td>POST</td><td><code>/api/contracts/deploy</code></td><td>Reserves a deployment intent; needs a serialized <code>nef</code> and manifest.</td></tr>
+                                <tr><td>GET</td><td><code>/api/write-intents/:intentId</code></td><td>Read a reserved intent and its current state.</td></tr>
+                                <tr><td>POST</td><td><code>/api/write-intents/:intentId/approve</code></td><td>Approves and executes the intent; separate approval key.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <h3>Write intents</h3>
+                    <p>State-changing routes reject signing keys in the request body. They require <code>NEO_ENABLE_WRITES=true</code> and <code>NEO_SIGNER_WIF_FILE</code> on the server, an <code>Idempotency-Key</code> header, and a <code>network</code> matching the one the HTTP server was started with. Any <code>wif</code>, <code>privateKey</code>, <code>password</code>, <code>key</code>, or legacy <code>confirm</code> field in the body is rejected with <code>400</code>.</p>
+                    <p>A successful reservation returns <code>202</code> and the pending intent.</p>
+                    <pre data-label="Example reservation"><code>{
   "intentId": "&lt;64 hex&gt;",
   "fingerprint": "&lt;64 hex&gt;",
   "state": "awaiting_approval",
@@ -265,20 +271,38 @@
   "signerAddress": "NXV7ZhHiyM1aHXwpVsRZC6BwNFP2jghXAq",
   "payload": { "toAddress": "...", "asset": "GAS", "amount": "1.5" }
 }</code></pre>
-            <p>Execution is a second, separately authorized call. The approval route uses <code>HTTP_WRITE_APPROVAL_API_KEY</code> instead of <code>HTTP_API_KEY</code>, and the body must echo the exact fingerprint returned above, so holding the read key alone can never move funds.</p>
-            <pre><code>POST /api/write-intents/&lt;intentId&gt;/approve
+                    <p>Execution is a second, separately authorized call. The approval route uses <code>HTTP_WRITE_APPROVAL_API_KEY</code> instead of <code>HTTP_API_KEY</code>, and the body must echo the exact fingerprint returned above, so holding the read key alone can never move funds.</p>
+                    <pre data-label="Approve an intent"><code>POST /api/write-intents/&lt;intentId&gt;/approve
 Authorization: Bearer &lt;HTTP_WRITE_APPROVAL_API_KEY&gt;
+Content-Type: application/json
 
 { "fingerprint": "&lt;64 hex&gt;" }</code></pre>
-            <p>Replaying the same <code>Idempotency-Key</code> with a different payload is refused rather than silently reserving a second intent.</p>
-        </section>
+                    <p>The server rejects an <code>Idempotency-Key</code> reused with a different payload.</p>
+                </section>
 
-        <section class="docs-section" id="errors">
-            <h2>Errors</h2>
-            <p>MCP validation errors are returned as error content with descriptive messages. HTTP responses use JSON and commonly return <code>400</code>, <code>401</code>, <code>404</code>, <code>413</code>, <code>415</code>, <code>429</code>, <code>500</code>, <code>503</code>, or <code>504</code> according to the failure.</p>
-        </section>
+                <section id="errors">
+                    <h2>Errors</h2>
+                    <p>MCP validation errors are returned as error content with descriptive messages. HTTP responses use JSON and commonly return <code>400</code>, <code>401</code>, <code>404</code>, <code>413</code>, <code>415</code>, <code>429</code>, <code>500</code>, <code>503</code>, or <code>504</code> according to the failure.</p>
+                </section>
+
+            </article>
+        </div>
     </main>
 
-    <footer class="footer"><div class="footer-container"><div class="footer-bottom"><span>Neo MCP Server</span><span>MIT licensed</span></div></div></footer>
+    <footer class="footer">
+        <div class="wrap">
+            <nav class="footer-links" aria-label="More resources">
+                    <a href="/docs/getting-started">Get started</a>
+                    <a href="/docs/testing">Testing</a>
+                    <a href="/docs/deployment">Deployment</a>
+                    <a href="https://docs.neo.org/">Neo docs</a>
+                    <a href="https://modelcontextprotocol.io/">MCP protocol</a>
+                    <a href="https://www.npmjs.com/package/@r3e/neo-mcp">npm package</a>
+                    <a href="https://github.com/r3e-network/neo-mcp/discussions">Discussions</a>
+                    <a href="https://discord.gg/neo">Discord</a>
+            </nav>
+            <small>Neo MCP Server · R3E Network</small>
+        </div>
+    </footer>
 </body>
 </html>

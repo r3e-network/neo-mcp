@@ -2,120 +2,126 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Testing - Neo MCP Server</title>
-    <meta name="description" content="Run deterministic unit and built-server checks separately from public RPC, integration, and stress tests for Neo MCP.">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="color-scheme" content="light dark">
+    <title>Testing · Neo MCP</title>
+    <meta name="description" content="Run the deterministic checks first. The live and stress suites use external networks and run separately.">
+    <meta property="og:title" content="Testing · Neo MCP">
+    <meta property="og:description" content="Run the deterministic checks first. The live and stress suites use external networks and run separately.">
+    <meta property="og:type" content="website">
     <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/assets/css/modern-theme.css">
-    <style>
-        .docs-header { margin: 1.5rem 0 3rem; max-width: 820px; }
-        .docs-title { font-size: 2.75rem; line-height: 1.1; margin-bottom: 1rem; }
-        .docs-lead, .docs-section p, .docs-section li { color: var(--text-secondary); }
-        .docs-section { margin: 3rem 0; }
-        .docs-section h2 { font-size: 1.65rem; margin-bottom: 1rem; }
-        .docs-section h3 { font-size: 1.15rem; margin: 1.5rem 0 .7rem; }
-        pre { background: var(--bg-secondary); border: 1px solid var(--border-primary); border-radius: 8px; padding: 1rem; overflow-x: auto; }
-        code { font-family: var(--font-mono); color: var(--text-primary); }
-        .table-wrap { overflow-x: auto; border: 1px solid var(--border-primary); border-radius: 8px; }
-        table { width: 100%; border-collapse: collapse; min-width: 720px; }
-        th, td { padding: .8rem 1rem; text-align: left; border-bottom: 1px solid var(--border-secondary); vertical-align: top; }
-        th { background: var(--bg-tertiary); } td { color: var(--text-secondary); }
-        .callout { border-left: 4px solid var(--primary); background: var(--bg-secondary); padding: 1.2rem 1.4rem; border-radius: 0 8px 8px 0; }
-        @media (max-width: 760px) { .docs-title { font-size: 2rem; } }
-    </style>
+    <link rel="stylesheet" href="/assets/css/modern-theme.css?v=2">
+    <script src="/assets/js/site.js?v=2" defer></script>
 </head>
 <body>
-    <nav class="nav">
-        <div class="nav-container">
-            <a href="/" class="nav-logo">Neo MCP</a>
-            <div class="nav-menu">
-                <a href="/" class="nav-link">Home</a>
-                <a href="/docs" class="nav-link">Docs</a>
-                <a href="/docs/api" class="nav-link">API</a>
-                <a href="/docs/testing" class="nav-link active">Testing</a>
-                <a href="https://github.com/r3e-network/neo-mcp" class="btn btn-primary" target="_blank" rel="noreferrer">GitHub</a>
-            </div>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="site-header">
+        <div class="wrap">
+            <nav class="site-nav" id="nav" aria-label="Main">
+                <a class="brand" href="/"><img src="/assets/favicon.svg" alt="" width="25" height="25">Neo MCP</a>
+                <button type="button" class="menu-toggle" aria-controls="site-links" aria-expanded="false" hidden>Menu</button>
+                <div class="site-links" id="site-links">
+                    <a href="/docs" aria-current="true">Docs</a>
+                    <a href="/docs/api">API</a>
+                    <a href="/examples">Examples</a>
+                    <a href="/changelog">Changelog</a>
+                    <a href="https://github.com/r3e-network/neo-mcp">GitHub</a>
+                </div>
+            </nav>
         </div>
-    </nav>
+    </header>
 
-    <main class="page-container">
-        <header class="docs-header">
-            <h1 class="docs-title">Testing</h1>
-            <p class="docs-lead">The test scripts separate deterministic repository checks from public-network and load-sensitive suites.</p>
+    <main id="main" class="wrap" tabindex="-1">
+        <header class="page-intro">
+            <nav class="breadcrumb" aria-label="Breadcrumb"><a href="/docs">Docs</a></nav>
+            <h1>Testing</h1>
+            <p class="lead">Run the deterministic checks first. The live and stress suites use external networks and run separately.</p>
         </header>
+        <div class="reading-layout">
+            <details class="contents">
+                <summary>On this page</summary>
+                <nav aria-label="On this page">
+                    <a href="#test-commands">Test commands</a>
+                    <a href="#default-validation">Default validation</a>
+                    <a href="#live-and-stress-suites">Live and stress suites</a>
+                    <a href="#focused-jest-runs">Focused Jest runs</a>
+                    <a href="#docker-validation">Docker validation</a>
+                    <a href="#manual-http-checks">Manual HTTP checks</a>
+                    <a href="#ci-coverage">CI coverage</a>
+                </nav>
+            </details>
+            <article class="guide">
+                <section id="test-commands">
+                    <h2>Test commands</h2>
+                    <div class="table-wrap" role="region" tabindex="0" aria-label="Test commands">
+                        <table>
+                            <thead><tr><th scope="col">Command</th><th scope="col">Scope</th><th scope="col">External network</th></tr></thead>
+                            <tbody>
+                                <tr><td><code>npm run test:unit</code></td><td>Deterministic Jest tests excluding <code>tests/mcp-*.test.ts</code>.</td><td>No</td></tr>
+                                <tr><td><code>npm run build</code></td><td>Clean TypeScript compilation to <code>dist/</code>.</td><td>No</td></tr>
+                                <tr><td><code>npm run test:mcp</code></td><td>Built-server smoke, stdio lifecycle, tool registration and remote MCP transport checks.</td><td>No</td></tr>
+                                <tr><td><code>npm run test:all</code></td><td>Unit tests, clean build, then deterministic MCP tests.</td><td>No</td></tr>
+                                <tr><td><code>npm run verify</code></td><td>Type check, deterministic unit tests, build, and deterministic MCP tests.</td><td>No</td></tr>
+                                <tr><td><code>npm run test:mcp:live</code></td><td>Broader MCP and public RPC behavior.</td><td>Yes</td></tr>
+                                <tr><td><code>npm run test:integration</code></td><td>Standalone built-server integration runner.</td><td>Yes</td></tr>
+                                <tr><td><code>npm run test:mcp:stress</code></td><td>Explicit concurrency and load behavior.</td><td>Some cases</td></tr>
+                                <tr><td><code>npm run test:coverage</code></td><td>Unit coverage report without a configured minimum threshold.</td><td>No</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
 
-        <section class="docs-section">
-            <h2>Test commands</h2>
-            <div class="table-wrap">
-                <table>
-                    <thead><tr><th>Command</th><th>Scope</th><th>External network</th></tr></thead>
-                    <tbody>
-                        <tr><td><code>npm run test:unit</code></td><td>Deterministic Jest tests excluding <code>tests/mcp-*.test.ts</code>.</td><td>No</td></tr>
-                        <tr><td><code>npm run build</code></td><td>Clean TypeScript compilation to <code>dist/</code>.</td><td>No</td></tr>
-                        <tr><td><code>npm run test:mcp</code></td><td>Built-server smoke, stdio lifecycle, and modern tool-registration checks.</td><td>No</td></tr>
-                        <tr><td><code>npm run test:all</code></td><td>Unit tests, clean build, then deterministic MCP tests.</td><td>No</td></tr>
-                        <tr><td><code>npm run verify</code></td><td>Type check, deterministic unit tests, build, and deterministic MCP tests.</td><td>No</td></tr>
-                        <tr><td><code>npm run test:mcp:live</code></td><td>Broader MCP and public RPC behavior.</td><td>Yes</td></tr>
-                        <tr><td><code>npm run test:integration</code></td><td>Standalone built-server integration runner.</td><td>Yes</td></tr>
-                        <tr><td><code>npm run test:mcp:stress</code></td><td>Explicit concurrency and load behavior.</td><td>Some cases</td></tr>
-                        <tr><td><code>npm run test:coverage</code></td><td>Unit coverage report without a configured minimum threshold.</td><td>No</td></tr>
-                    </tbody>
-                </table>
-            </div>
-        </section>
-
-        <section class="docs-section">
-            <h2>Default validation</h2>
-            <pre><code>npm ci
+                <section id="default-validation">
+                    <h2>Default validation</h2>
+                    <pre data-label="Default checks"><code>npm ci
 npm run verify
 npm audit --audit-level=high
 npm audit --omit=dev --audit-level=high
 npm pack --dry-run</code></pre>
-            <div class="callout">A deterministic failure is a failure to fix. The project does not classify failed unit tests as expected security validations.</div>
-        </section>
+                    <div class="callout">Resolve any failing deterministic checks before release. The project does not classify failed unit tests as expected security validations.</div>
+                </section>
 
-        <section class="docs-section">
-            <h2>Live and stress suites</h2>
-            <p>Build first because these suites execute <code>dist/index.js</code>.</p>
-            <pre><code>npm run build
+                <section id="live-and-stress-suites">
+                    <h2>Live and stress suites</h2>
+                    <p>Build first because these suites execute <code>dist/index.js</code>.</p>
+                    <pre data-label="Live and stress checks"><code>npm run build
 npm run test:mcp:live
 
 npm run test:integration
 
 npm run test:mcp:stress</code></pre>
-            <p>Public RPC availability, latency, and plugin support can affect live results. Investigate failures in that context rather than hiding them in the deterministic suite.</p>
-        </section>
+                    <p>Public RPC availability, latency, and plugin support can affect live results. Investigate failures in that context rather than hiding them in the deterministic suite.</p>
+                </section>
 
-        <section class="docs-section">
-            <h2>Focused Jest runs</h2>
-            <pre><code>npm run test:unit -- --runInBand tests/http-server.test.ts
+                <section id="focused-jest-runs">
+                    <h2>Focused Jest runs</h2>
+                    <pre data-label="Focused tests"><code>npm run test:unit -- --runInBand tests/http-server.test.ts
 
 npm exec -- jest --runInBand \
   tests/documentation-surface.test.ts \
   tests/production-assets.test.ts \
   tests/package-surface.test.ts</code></pre>
-            <p>Tests follow the <code>tests/*.test.ts</code> convention. Shared MCP process helpers are in <code>tests/mcp-test-utils.ts</code>.</p>
-        </section>
+                    <p>Tests follow the <code>tests/*.test.ts</code> convention. Shared MCP process helpers are in <code>tests/mcp-test-utils.ts</code>.</p>
+                </section>
 
-        <section class="docs-section">
-            <h2>Docker validation</h2>
-            <pre><code>npm run docker:test
+                <section id="docker-validation">
+                    <h2>Docker validation</h2>
+                    <pre data-label="Validate Compose"><code>npm run docker:test
 
+MCP_HTTP_BEARER=local-ci-mcp-bearer-00000000000000 \
 HTTP_API_KEY=local-ci-check-key-0000000000000000 \
   docker compose -f docker/docker-compose.yml config
 docker compose -f docker/docker-compose.dev.yml config</code></pre>
-            <p>The CI container job also builds both Dockerfiles and waits for the production image health check.</p>
-        </section>
+                    <p>The CI container job also builds both Dockerfiles and waits for the production image health check.</p>
+                </section>
 
-        <section class="docs-section">
-            <h2>Manual HTTP checks</h2>
-            <pre><code>npm run build
+                <section id="manual-http-checks">
+                    <h2>Manual HTTP checks</h2>
+                    <pre data-label="Start the REST API"><code>npm run build
 export HTTP_API_KEY="$(openssl rand -hex 32)"
 NEO_NETWORK=testnet npm run start:http</code></pre>
-            <pre><code>curl http://127.0.0.1:3000/live
+                    <p>Run these checks in another terminal with the same API key.</p>
+                    <pre data-label="Check the REST API"><code>curl http://127.0.0.1:3000/live
 curl http://127.0.0.1:3000/health
 
 curl -H "Authorization: Bearer $HTTP_API_KEY" \
@@ -123,22 +129,39 @@ curl -H "Authorization: Bearer $HTTP_API_KEY" \
 
 curl -H "Authorization: Bearer $HTTP_API_KEY" \
   http://127.0.0.1:3000/api/blockchain/height</code></pre>
-            <p>Also verify that a missing bearer token returns <code>401</code>, an oversized body returns <code>413</code>, a non-JSON POST returns <code>415</code>, and string or numeric confirmation values are rejected.</p>
-        </section>
+                    <p>Also verify that a missing bearer token returns <code>401</code>, an oversized body returns <code>413</code>, a non-JSON POST returns <code>415</code>, and write requests follow the <a href="/docs/api#http">intent approval flow</a>.</p>
+                </section>
 
-        <section class="docs-section">
-            <h2>CI coverage</h2>
-            <ul>
-                <li>Node.js 22 and 24 run type checking and deterministic unit tests.</li>
-                <li>Node.js 22 generates coverage locally in the job; there is no Codecov upload.</li>
-                <li>The build job runs a clean build, deterministic MCP tests, and package validation.</li>
-                <li>The security job runs full and production-only audits.</li>
-                <li>The container job validates Compose and both images.</li>
-                <li>Live, integration, and stress suites are not in the default workflow.</li>
-            </ul>
-        </section>
+                <section id="ci-coverage">
+                    <h2>CI coverage</h2>
+                    <ul>
+                        <li>Node.js 22 and 24 run type checking and deterministic unit tests.</li>
+                        <li>Node.js 22 generates coverage locally in the job; there is no Codecov upload.</li>
+                        <li>The build job runs a clean build, deterministic MCP tests, and package validation.</li>
+                        <li>The security job runs full and production-only audits.</li>
+                        <li>The container job validates Compose and both images.</li>
+                        <li>Live, integration, and stress suites are not in the default workflow.</li>
+                    </ul>
+                </section>
+
+            </article>
+        </div>
     </main>
 
-    <footer class="footer"><div class="footer-container"><div class="footer-bottom"><span>Neo MCP Server</span><span>MIT licensed</span></div></div></footer>
+    <footer class="footer">
+        <div class="wrap">
+            <nav class="footer-links" aria-label="More resources">
+                    <a href="/docs/getting-started">Get started</a>
+                    <a href="/docs/testing">Testing</a>
+                    <a href="/docs/deployment">Deployment</a>
+                    <a href="https://docs.neo.org/">Neo docs</a>
+                    <a href="https://modelcontextprotocol.io/">MCP protocol</a>
+                    <a href="https://www.npmjs.com/package/@r3e/neo-mcp">npm package</a>
+                    <a href="https://github.com/r3e-network/neo-mcp/discussions">Discussions</a>
+                    <a href="https://discord.gg/neo">Discord</a>
+            </nav>
+            <small>Neo MCP Server · R3E Network</small>
+        </div>
+    </footer>
 </body>
 </html>

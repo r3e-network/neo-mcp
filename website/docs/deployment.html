@@ -2,147 +2,169 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Deployment - Neo MCP Server</title>
-    <meta name="description" content="Deploy Neo MCP with the checked-in production Compose file, bearer authentication, wallet persistence, and health checks.">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="color-scheme" content="light dark">
+    <title>Deployment · Neo MCP</title>
+    <meta name="description" content="Run the server as a Node.js process or use Docker Compose for the REST and remote MCP services.">
+    <meta property="og:title" content="Deployment · Neo MCP">
+    <meta property="og:description" content="Run the server as a Node.js process or use Docker Compose for the REST and remote MCP services.">
+    <meta property="og:type" content="website">
     <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/assets/css/modern-theme.css">
-    <style>
-        .docs-header { margin: 1.5rem 0 3rem; max-width: 820px; }
-        .docs-title { font-size: 2.75rem; line-height: 1.1; margin-bottom: 1rem; }
-        .docs-lead, .docs-section p, .docs-section li { color: var(--text-secondary); }
-        .docs-section { margin: 3rem 0; }
-        .docs-section h2 { font-size: 1.65rem; margin-bottom: 1rem; }
-        .docs-section h3 { font-size: 1.15rem; margin: 1.5rem 0 .7rem; }
-        .deploy-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
-        .deploy-card { border: 1px solid var(--border-primary); border-radius: 8px; padding: 1.25rem; background: var(--bg-card); }
-        pre { background: var(--bg-secondary); border: 1px solid var(--border-primary); border-radius: 8px; padding: 1rem; overflow-x: auto; }
-        code { font-family: var(--font-mono); color: var(--text-primary); }
-        .callout { border-left: 4px solid var(--primary); background: var(--bg-secondary); padding: 1.2rem 1.4rem; border-radius: 0 8px 8px 0; }
-        .warning { border-left-color: var(--warning); }
-        .table-wrap { overflow-x: auto; border: 1px solid var(--border-primary); border-radius: 8px; }
-        table { width: 100%; border-collapse: collapse; min-width: 650px; }
-        th, td { padding: .8rem 1rem; text-align: left; border-bottom: 1px solid var(--border-secondary); }
-        th { background: var(--bg-tertiary); } td { color: var(--text-secondary); }
-        @media (max-width: 760px) { .docs-title { font-size: 2rem; } .deploy-grid { grid-template-columns: 1fr; } }
-    </style>
+    <link rel="stylesheet" href="/assets/css/modern-theme.css?v=2">
+    <script src="/assets/js/site.js?v=2" defer></script>
 </head>
 <body>
-    <nav class="nav">
-        <div class="nav-container">
-            <a href="/" class="nav-logo">Neo MCP</a>
-            <div class="nav-menu">
-                <a href="/" class="nav-link">Home</a>
-                <a href="/docs" class="nav-link">Docs</a>
-                <a href="/docs/deployment" class="nav-link active">Deployment</a>
-                <a href="/docs/testing" class="nav-link">Testing</a>
-                <a href="https://github.com/r3e-network/neo-mcp" class="btn btn-primary" target="_blank" rel="noreferrer">GitHub</a>
-            </div>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="site-header">
+        <div class="wrap">
+            <nav class="site-nav" id="nav" aria-label="Main">
+                <a class="brand" href="/"><img src="/assets/favicon.svg" alt="" width="25" height="25">Neo MCP</a>
+                <button type="button" class="menu-toggle" aria-controls="site-links" aria-expanded="false" hidden>Menu</button>
+                <div class="site-links" id="site-links">
+                    <a href="/docs" aria-current="true">Docs</a>
+                    <a href="/docs/api">API</a>
+                    <a href="/examples">Examples</a>
+                    <a href="/changelog">Changelog</a>
+                    <a href="https://github.com/r3e-network/neo-mcp">GitHub</a>
+                </div>
+            </nav>
         </div>
-    </nav>
+    </header>
 
-    <main class="page-container">
-        <header class="docs-header">
-            <h1 class="docs-title">Deployment</h1>
-            <p class="docs-lead">Use the checked-in Node.js process or container assets. The repository publishes artifacts but does not define a cloud platform, Kubernetes stack, or automated production rollout.</p>
+    <main id="main" class="wrap" tabindex="-1">
+        <header class="page-intro">
+            <nav class="breadcrumb" aria-label="Breadcrumb"><a href="/docs">Docs</a></nav>
+            <h1>Deployment</h1>
+            <p class="lead">Run the server as a Node.js process or use Docker Compose for the REST and remote MCP services.</p>
         </header>
+        <div class="reading-layout">
+            <details class="contents">
+                <summary>On this page</summary>
+                <nav aria-label="On this page">
+                    <a href="#supported-repository-paths">Supported repository paths</a>
+                    <a href="#production-compose">Production Compose</a>
+                    <a href="#direct-process">Direct process</a>
+                    <a href="#security-configuration">Security configuration</a>
+                    <a href="#health-and-metrics">Health and metrics</a>
+                    <a href="#ci-and-publishing-boundary">CI and publishing boundary</a>
+                    <a href="#rollout-and-rollback">Rollout and rollback</a>
+                </nav>
+            </details>
+            <article class="guide">
+                <section id="supported-repository-paths">
+                    <h2>Supported repository paths</h2>
+                    <div class="deploy-grid">
+                        <article class="deploy-card"><h3>Node.js process</h3><p>Build with <code>npm run build</code> and start HTTP with <code>npm run start:http</code> under an operator-managed process supervisor.</p></article>
+                        <article class="deploy-card"><h3>Production Compose</h3><p><code>docker/docker-compose.yml</code> builds the production image, runs REST and remote MCP with independent tokens and wallet volumes.</p></article>
+                        <article class="deploy-card"><h3>Direct Docker</h3><p><code>docker/Dockerfile</code> creates a non-root Node.js 22 Alpine image that runs <code>dist/http.js</code>.</p></article>
+                        <article class="deploy-card"><h3>Development Compose</h3><p><code>docker/docker-compose.dev.yml</code> bind-mounts source, listens on loopback, and provides a local-only default key.</p></article>
+                    </div>
+                </section>
 
-        <section class="docs-section">
-            <h2>Supported repository paths</h2>
-            <div class="deploy-grid">
-                <article class="deploy-card"><h3>Node.js process</h3><p>Build with <code>npm run build</code> and start HTTP with <code>npm run start:http</code> under an operator-managed process supervisor.</p></article>
-                <article class="deploy-card"><h3>Production Compose</h3><p><code>docker/docker-compose.yml</code> builds the production image, requires an API key, persists wallets, and configures health and log limits.</p></article>
-                <article class="deploy-card"><h3>Direct Docker</h3><p><code>docker/Dockerfile</code> creates a non-root Node.js 22 Alpine image that runs <code>dist/http.js</code>.</p></article>
-                <article class="deploy-card"><h3>Development Compose</h3><p><code>docker/docker-compose.dev.yml</code> bind-mounts source, listens on loopback, and provides a local-only default key.</p></article>
-            </div>
-        </section>
-
-        <section class="docs-section">
-            <h2>Production Compose</h2>
-            <pre><code>export HTTP_API_KEY="$(openssl rand -hex 32)"
+                <section id="production-compose">
+                    <h2>Production Compose</h2>
+                    <pre data-label="Start both services"><code>export HTTP_API_KEY="$(openssl rand -hex 32)"
+export MCP_HTTP_BEARER="$(openssl rand -hex 32)"
 docker compose -f docker/docker-compose.yml up -d</code></pre>
-            <ul>
-                <li>The API key is required during Compose interpolation.</li>
-                <li>The container listens on <code>0.0.0.0:3000</code>.</li>
-                <li>The host publishes <code>127.0.0.1:3000</code> by default.</li>
-                <li><code>/app/wallets</code> is persisted in the <code>neo-mcp-wallets</code> volume.</li>
-                <li>Docker JSON logs are limited to three 10 MiB files.</li>
-            </ul>
-            <pre><code>PORT=8080 HTTP_API_KEY="$HTTP_API_KEY" \
+                    <ul>
+                        <li>Compose requires both <code>HTTP_API_KEY</code> and <code>MCP_HTTP_BEARER</code>.</li>
+                        <li>Inside the containers, REST listens on port 3000 and remote MCP on port 3001.</li>
+                        <li>The host publishes <code>127.0.0.1:3000</code> and <code>127.0.0.1:3001</code> by default.</li>
+                        <li><code>/app/wallets</code> uses separate volumes, <code>neo-mcp-wallets</code> for REST and <code>neo-mcp-http-wallets</code> for MCP.</li>
+                        <li>Docker JSON logs are limited to three 10 MiB files.</li>
+                    </ul>
+                    <pre data-label="Use a different REST port"><code>PORT=8080 HTTP_API_KEY="$HTTP_API_KEY" \
   docker compose -f docker/docker-compose.yml up -d</code></pre>
-            <h3>Registry image</h3>
-            <pre><code>NEO_MCP_IMAGE_REPOSITORY=r3enetwork/neo-mcp \
+                    <h3>Registry image</h3>
+                    <pre data-label="Use a registry image"><code>NEO_MCP_IMAGE_REPOSITORY=r3enetwork/neo-mcp \
 NEO_MCP_IMAGE_DIGEST=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef \
 HTTP_API_KEY="$HTTP_API_KEY" \
   docker compose -f docker/docker-compose.yml \
     -f docker/docker-compose.registry.yml up -d</code></pre>
-            <p>Replace the example digest with the release artifact's 64-character lowercase hexadecimal digest. The overlay is digest-only; it does not accept combined image references or mutable tags.</p>
-            <div class="callout warning"><strong>Remote exposure:</strong> the container listener is plaintext HTTP and does not terminate TLS. Remote clients must use HTTPS through a TLS-terminating reverse proxy or load balancer. Set <code>HTTP_BIND_ADDRESS=0.0.0.0</code> only when that proxy must reach the container, and restrict the published port to the proxy.</div>
-        </section>
+                    <p>Replace the example digest with the release artifact's 64-character lowercase hexadecimal digest. The overlay is digest-only; it does not accept combined image references or mutable tags.</p>
+                    <div class="callout warning"><strong>Remote exposure:</strong> the container listener is plaintext HTTP and does not terminate TLS. Remote clients must use HTTPS through a TLS-terminating reverse proxy or load balancer. Only change <code>HTTP_BIND_ADDRESS</code> or <code>MCP_HTTP_BIND_ADDRESS</code> when that proxy needs access. Restrict published ports to the proxy.</div>
+                </section>
 
-        <section class="docs-section">
-            <h2>Direct process</h2>
-            <pre><code>npm ci
+                <section id="direct-process">
+                    <h2>Direct process</h2>
+                    <p>For remote MCP, follow the <a href="/docs/getting-started#remote-mcp">remote client setup</a>. For REST, run the commands below from the repository root.</p>
+                    <pre data-label="Start the REST API"><code>npm ci
 npm run build
 export HTTP_API_KEY="$(openssl rand -hex 32)"
 NEO_NETWORK=mainnet npm run start:http</code></pre>
-            <p>HTTP requires <code>mainnet</code> or <code>testnet</code>. The default host is loopback. Any configured key must contain at least 32 bytes, and a non-loopback host cannot start without one.</p>
-            <div class="callout warning">Direct remote plaintext HTTP is unsupported because bearer tokens and WIFs traverse requests. An API key authenticates clients but does not encrypt the connection; keep the backend HTTP hop on loopback or a trusted host-local proxy network.</div>
-        </section>
+                    <p>HTTP requires <code>mainnet</code> or <code>testnet</code>. The default host is loopback. Any configured key must contain at least 32 bytes, and a non-loopback host cannot start without one.</p>
+                    <div class="callout warning">Use HTTPS for remote clients. Keep the backend HTTP connection on loopback or a trusted host-local proxy network. Never send a signing key in a request.</div>
+                </section>
 
-        <section class="docs-section">
-            <h2>Security configuration</h2>
-            <div class="table-wrap">
-                <table>
-                    <thead><tr><th>Variable</th><th>Default</th><th>Deployment note</th></tr></thead>
-                    <tbody>
-                        <tr><td><code>HTTP_HOST</code></td><td><code>127.0.0.1</code></td><td>Keep loopback unless remote binding is required.</td></tr>
-                        <tr><td><code>HTTP_API_KEY</code></td><td>Unset</td><td>Required off loopback; minimum 32 bytes.</td></tr>
-                        <tr><td><code>HTTP_CORS_ORIGINS</code></td><td>Empty</td><td>Exact comma-separated origins; no wildcard.</td></tr>
-                        <tr><td><code>HTTP_MAX_BODY_BYTES</code></td><td>1048576</td><td>Positive integer request-body limit.</td></tr>
-                        <tr><td><code>NEO_TESTNET_RPC</code></td><td><code>https://testnet1.neo.coz.io:443</code></td><td>Remote RPC endpoints should use HTTPS.</td></tr>
-                        <tr><td><code>NEO_RPC_TIMEOUT_MS</code></td><td>15000</td><td>Positive per-attempt RPC deadline in milliseconds.</td></tr>
-                        <tr><td><code>NEO_ALLOW_INSECURE_RPC</code></td><td>false</td><td>Explicitly permits remote plaintext HTTP RPC; keep disabled in production.</td></tr>
-                        <tr><td><code>NEO_MAX_TRANSACTION_FEE_GAS</code></td><td>20</td><td>Caps combined system and network fees before signing.</td></tr>
-                        <tr><td><code>WALLETS_DIR</code></td><td><code>./wallets</code></td><td>Persist and protect this directory.</td></tr>
-                        <tr><td><code>RATE_LIMITING_ENABLED</code></td><td>Enabled</td><td>Process-local; complement it with upstream controls.</td></tr>
-                    </tbody>
-                </table>
-            </div>
-            <p>Plain HTTP is accepted for loopback RPC endpoints. A remote plaintext HTTP RPC is rejected unless <code>NEO_ALLOW_INSECURE_RPC=true</code>; the override does not encrypt traffic. Signed transactions are rejected before broadcast when combined fees exceed the configured GAS cap.</p>
-        </section>
+                <section id="security-configuration">
+                    <h2>Security configuration</h2>
+                    <div class="table-wrap" role="region" tabindex="0" aria-label="Security configuration">
+                        <table>
+                            <thead><tr><th scope="col">Variable</th><th scope="col">Default</th><th scope="col">Deployment note</th></tr></thead>
+                            <tbody>
+                                <tr><td><code>HTTP_HOST</code></td><td><code>127.0.0.1</code></td><td>Keep loopback unless remote binding is required.</td></tr>
+                                <tr><td><code>HTTP_API_KEY</code></td><td>Unset</td><td>Required off loopback; minimum 32 bytes.</td></tr>
+                                <tr><td><code>MCP_HTTP_HOST</code></td><td><code>127.0.0.1</code></td><td>Remote MCP listener. Defaults to port 3001.</td></tr>
+                                <tr><td><code>MCP_HTTP_BEARER</code></td><td>Unset</td><td>Separate token for remote MCP. Required off loopback, minimum 32 bytes.</td></tr>
+                                <tr><td><code>HTTP_CORS_ORIGINS</code></td><td>Empty</td><td>Exact comma-separated origins; no wildcard.</td></tr>
+                                <tr><td><code>HTTP_MAX_BODY_BYTES</code></td><td>1048576</td><td>Positive integer request-body limit.</td></tr>
+                                <tr><td><code>NEO_TESTNET_RPC</code></td><td><code>https://testnet1.neo.coz.io:443</code></td><td>Remote RPC endpoints should use HTTPS.</td></tr>
+                                <tr><td><code>NEO_RPC_TIMEOUT_MS</code></td><td>15000</td><td>Positive per-attempt RPC deadline in milliseconds.</td></tr>
+                                <tr><td><code>NEO_ALLOW_INSECURE_RPC</code></td><td>false</td><td>Explicitly permits remote plaintext HTTP RPC; keep disabled in production.</td></tr>
+                                <tr><td><code>NEO_MAX_TRANSACTION_FEE_GAS</code></td><td>20</td><td>Caps combined system and network fees before signing.</td></tr>
+                                <tr><td><code>WALLETS_DIR</code></td><td><code>./wallets</code></td><td>Persist and protect this directory.</td></tr>
+                                <tr><td><code>RATE_LIMITING_ENABLED</code></td><td>Enabled</td><td>Process-local; complement it with upstream controls.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <p>Plain HTTP is accepted for loopback RPC endpoints. A remote plaintext HTTP RPC is rejected unless <code>NEO_ALLOW_INSECURE_RPC=true</code>; the override does not encrypt traffic. Signed transactions are rejected before broadcast when combined fees exceed the configured GAS cap.</p>
+                </section>
 
-        <section class="docs-section">
-            <h2>Health and metrics</h2>
-            <pre><code>curl http://127.0.0.1:3000/live
+                <section id="health-and-metrics">
+                    <h2>Health and metrics</h2>
+                    <pre data-label="Check the REST API"><code>curl http://127.0.0.1:3000/live
 curl http://127.0.0.1:3000/health
 
 curl -H "Authorization: Bearer $HTTP_API_KEY" \
   http://127.0.0.1:3000/metrics</code></pre>
-            <p><code>/live</code> is the unauthenticated process liveness check used by the image. <code>/health</code> is unauthenticated RPC readiness and returns <code>503</code> when the selected RPC check fails. <code>/metrics</code> requires the bearer token when a key is configured.</p>
-            <div class="callout">The metrics route emits process uptime, selected-network information, and the latest observed block height in Prometheus text format. No collector, dashboard, alert rules, or metrics storage are included.</div>
-        </section>
+                    <p><code>/live</code> is the unauthenticated process liveness check used by the image. <code>/health</code> is unauthenticated RPC readiness and returns <code>503</code> when the selected RPC check fails. <code>/metrics</code> requires the bearer token when a key is configured.</p>
+                    <div class="callout">The metrics route emits process uptime, selected-network information, and the latest observed block height in Prometheus text format. No collector, dashboard, alert rules, or metrics storage are included.</div>
+                </section>
 
-        <section class="docs-section">
-            <h2>CI and publishing boundary</h2>
-            <p>GitHub Actions validates both images and can publish npm and Docker artifacts for a published GitHub release. It does not deploy the image to a host, create cloud resources, configure TLS, route traffic, or automate rollback.</p>
-        </section>
+                <section id="ci-and-publishing-boundary">
+                    <h2>CI and publishing boundary</h2>
+                    <p>GitHub Actions validates both images and can publish npm and Docker artifacts for a published GitHub release. It does not deploy the image to a host, create cloud resources, configure TLS, route traffic, or automate rollback.</p>
+                </section>
 
-        <section class="docs-section">
-            <h2>Rollout and rollback</h2>
-            <ol>
-                <li>Record the exact npm or image version being deployed and the previous known-good version.</li>
-                <li>Validate <code>/live</code> and <code>/health</code> before routing traffic.</li>
-                <li>Validate authenticated <code>/metrics</code> and one read-only API request.</li>
-                <li>Confirm wallet storage is mounted and writable.</li>
-                <li>On failure, redeploy the previous artifact and repeat the smoke checks.</li>
-            </ol>
-        </section>
+                <section id="rollout-and-rollback">
+                    <h2>Rollout and rollback</h2>
+                    <ol>
+                        <li>Record the exact npm or image version being deployed and the previous known-good version.</li>
+                        <li>Check <code>/live</code> and <code>/health</code> for REST, and <code>/healthz</code> for remote MCP, before routing traffic.</li>
+                        <li>Validate authenticated <code>/metrics</code> and one read-only API request.</li>
+                        <li>Confirm wallet storage is mounted and writable.</li>
+                        <li>On failure, redeploy the previous artifact and repeat the smoke checks.</li>
+                    </ol>
+                </section>
+
+            </article>
+        </div>
     </main>
 
-    <footer class="footer"><div class="footer-container"><div class="footer-bottom"><span>Neo MCP Server</span><span>MIT licensed</span></div></div></footer>
+    <footer class="footer">
+        <div class="wrap">
+            <nav class="footer-links" aria-label="More resources">
+                    <a href="/docs/getting-started">Get started</a>
+                    <a href="/docs/testing">Testing</a>
+                    <a href="/docs/deployment">Deployment</a>
+                    <a href="https://docs.neo.org/">Neo docs</a>
+                    <a href="https://modelcontextprotocol.io/">MCP protocol</a>
+                    <a href="https://www.npmjs.com/package/@r3e/neo-mcp">npm package</a>
+                    <a href="https://github.com/r3e-network/neo-mcp/discussions">Discussions</a>
+                    <a href="https://discord.gg/neo">Discord</a>
+            </nav>
+            <small>Neo MCP Server · R3E Network</small>
+        </div>
+    </footer>
 </body>
 </html>

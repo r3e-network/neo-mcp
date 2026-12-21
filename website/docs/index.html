@@ -2,113 +2,100 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Documentation - Neo MCP Server</title>
-    <meta name="description" content="Current documentation for the Neo MCP stdio server, authenticated HTTP API, testing, architecture, and deployment assets.">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="color-scheme" content="light dark">
+    <title>Documentation · Neo MCP</title>
+    <meta name="description" content="Set up Neo MCP, find a tool, and plan a deployment for a local client, remote MCP client or REST integration.">
+    <meta property="og:title" content="Documentation · Neo MCP">
+    <meta property="og:description" content="Set up Neo MCP, find a tool, and plan a deployment for a local client, remote MCP client or REST integration.">
+    <meta property="og:type" content="website">
     <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/assets/css/modern-theme.css">
-    <style>
-        .docs-header { margin: 1.5rem 0 3rem; max-width: 760px; }
-        .docs-title { font-size: 2.75rem; line-height: 1.1; margin-bottom: 1rem; }
-        .docs-lead { color: var(--text-secondary); font-size: 1.15rem; }
-        .docs-section { margin: 3rem 0; }
-        .docs-section h2 { font-size: 1.65rem; margin-bottom: 1rem; }
-        .docs-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
-        .docs-card { display: block; padding: 1.4rem; border: 1px solid var(--border-primary); border-radius: 8px; background: var(--bg-card); color: var(--text-primary); text-decoration: none; }
-        .docs-card:hover { border-color: var(--primary); }
-        .docs-card h3 { font-size: 1.15rem; margin-bottom: .45rem; }
-        .docs-card p { color: var(--text-secondary); }
-        .callout { border-left: 4px solid var(--primary); background: var(--bg-secondary); padding: 1.2rem 1.4rem; border-radius: 0 8px 8px 0; }
-        .fact-list { display: grid; gap: .65rem; color: var(--text-secondary); padding-left: 1.2rem; }
-        code { font-family: var(--font-mono); color: var(--text-primary); }
-        @media (max-width: 760px) { .docs-title { font-size: 2rem; } .docs-grid { grid-template-columns: 1fr; } }
-    </style>
+    <link rel="stylesheet" href="/assets/css/modern-theme.css?v=2">
+    <script src="/assets/js/site.js?v=2" defer></script>
 </head>
 <body>
-    <nav class="nav">
-        <div class="nav-container">
-            <a href="/" class="nav-logo">Neo MCP</a>
-            <div class="nav-menu">
-                <a href="/" class="nav-link">Home</a>
-                <a href="/docs" class="nav-link active">Docs</a>
-                <a href="/docs/api" class="nav-link">API</a>
-                <a href="/docs/testing" class="nav-link">Testing</a>
-                <a href="https://github.com/r3e-network/neo-mcp" class="btn btn-primary" target="_blank" rel="noreferrer">GitHub</a>
-            </div>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="site-header">
+        <div class="wrap">
+            <nav class="site-nav" id="nav" aria-label="Main">
+                <a class="brand" href="/"><img src="/assets/favicon.svg" alt="" width="25" height="25">Neo MCP</a>
+                <button type="button" class="menu-toggle" aria-controls="site-links" aria-expanded="false" hidden>Menu</button>
+                <div class="site-links" id="site-links">
+                    <a href="/docs" aria-current="page">Docs</a>
+                    <a href="/docs/api">API</a>
+                    <a href="/examples">Examples</a>
+                    <a href="/changelog">Changelog</a>
+                    <a href="https://github.com/r3e-network/neo-mcp">GitHub</a>
+                </div>
+            </nav>
         </div>
-    </nav>
+    </header>
 
-    <main class="page-container">
-        <header class="docs-header">
-            <h1 class="docs-title">Neo MCP documentation</h1>
-            <p class="docs-lead">Reference material for the MCP stdio server, authenticated HTTP transport, deterministic validation, and checked-in deployment assets.</p>
+    <main id="main" class="wrap" tabindex="-1">
+        <header class="page-intro">
+            <h1>Documentation</h1>
+            <p class="lead">Connect your first client, look up a tool or run Neo MCP as a service.</p>
         </header>
-
-        <div class="callout">
-            <strong>Current baseline:</strong> Node.js 22 or newer, 49 public MCP tools across Neo N3 and Neo X, three fixed resources, one parameterized block resource, and HTTP bound to <code>127.0.0.1</code> by default.
-        </div>
-
-        <section class="docs-section">
-            <h2>Guides</h2>
-            <div class="docs-grid">
-                <a class="docs-card" href="/docs/getting-started">
-                    <h3>Getting started</h3>
-                    <p>Install the package, configure stdio or HTTP mode, and make the first read-only request.</p>
-                </a>
-                <a class="docs-card" href="/docs/api">
+        <section class="feature-row">
+            <div>
+                <h2>Start here</h2>
+                <p>Use Node.js 22 or later and a client that supports MCP 2026-07-28.</p>
+                <div class="actions"><a class="button" href="/docs/getting-started">Get started</a></div>
+            </div>
+            <div class="link-list">
+                <a href="/docs/api">
                     <h3>API reference</h3>
-                    <p>Review registered tools, resources, generic contract handling, and HTTP security behavior.</p>
+                    <p>Search the tool list, check supported chains and review request formats.</p>
                 </a>
-                <a class="docs-card" href="/docs/architecture">
-                    <h3>Architecture</h3>
-                    <p>Understand the entrypoints, services, handlers, storage boundary, and request flow.</p>
-                </a>
-                <a class="docs-card" href="/docs/testing">
-                    <h3>Testing</h3>
-                    <p>Separate deterministic unit and built-server checks from live RPC and stress suites.</p>
-                </a>
-                <a class="docs-card" href="/docs/deployment">
-                    <h3>Deployment</h3>
-                    <p>Use the production Compose file, bearer authentication, wallet persistence, and health checks.</p>
-                </a>
-                <a class="docs-card" href="https://github.com/r3e-network/neo-mcp/blob/master/docs/EXAMPLES.md" target="_blank" rel="noreferrer">
+                <a href="/examples">
                     <h3>Examples</h3>
-                    <p>See current MCP calls, generic contract flow, and authenticated HTTP commands.</p>
+                    <p>Try block queries, contract calls and balance checks.</p>
+                </a>
+                <a href="/docs/getting-started#migration">
+                    <h3>Upgrade to version 4</h3>
+                    <p>Check the protocol, transport and signing changes before switching clients.</p>
                 </a>
             </div>
         </section>
-
-        <section class="docs-section">
-            <h2>Operating model</h2>
-            <ul class="fact-list">
-                <li>MCP stdio supports <code>mainnet</code>, <code>testnet</code>, or <code>both</code>.</li>
-                <li>Tools that both chains implement require an explicit <code>chain</code>, <code>"n3"</code> or <code>"neox"</code>, with no default.</li>
-                <li>HTTP requires one network and defaults to <code>127.0.0.1:3000</code>.</li>
-                <li>A non-loopback HTTP host requires an API key of at least 32 bytes.</li>
-                <li>When a key is configured, every HTTP route except <code>/live</code> and <code>/health</code> requires a bearer token.</li>
-                <li>State-changing MCP tools require an explicit network, an <code>idempotencyKey</code>, and form-elicited approval of the exact intent fingerprint.</li>
-                <li>The remote MCP HTTP transport is read-only; write tools are reachable only over stdio when writes are explicitly enabled.</li>
-                <li>Remote RPC endpoints require HTTPS unless <code>NEO_ALLOW_INSECURE_RPC=true</code> is explicitly set.</li>
-                <li>Signed transaction fees are capped at 20 GAS by default, leaving headroom above Neo's 10 GAS native deployment minimum.</li>
-                <li>The production Compose definition persists <code>/app/wallets</code> and binds the host port to loopback by default.</li>
-            </ul>
-        </section>
-
-        <section class="docs-section">
-            <h2>Boundaries</h2>
-            <p class="docs-lead">Local metadata and contract-name resolution do not certify third-party deployments or protocol behavior. The repository also does not include a metrics collector, dashboard, alerting system, cloud manifest, or automated production rollout. Verify those concerns in the target environment.</p>
+        <section class="feature-row">
+            <div>
+                <h2>Run a server</h2>
+                <p>Choose between local stdio, remote MCP over HTTP and the REST API.</p>
+            </div>
+            <div class="link-list">
+                <a href="/docs/architecture">
+                    <h3>Architecture</h3>
+                    <p>Trace a request from the client to Neo RPC.</p>
+                </a>
+                <a href="/docs/testing">
+                    <h3>Testing</h3>
+                    <p>Run deterministic checks and choose when to use a live network.</p>
+                </a>
+                <a href="/docs/deployment">
+                    <h3>Deployment</h3>
+                    <p>Configure a process or container, then check its health.</p>
+                </a>
+                <a href="/changelog">
+                    <h3>Changelog</h3>
+                    <p>Review recent changes and find the full release history.</p>
+                </a>
+            </div>
         </section>
     </main>
 
     <footer class="footer">
-        <div class="footer-container">
-            <div class="footer-bottom">
-                <span>Neo MCP Server</span>
-                <span>MIT licensed</span>
-            </div>
+        <div class="wrap">
+            <nav class="footer-links" aria-label="More resources">
+                    <a href="/docs/getting-started">Get started</a>
+                    <a href="/docs/testing">Testing</a>
+                    <a href="/docs/deployment">Deployment</a>
+                    <a href="https://docs.neo.org/">Neo docs</a>
+                    <a href="https://modelcontextprotocol.io/">MCP protocol</a>
+                    <a href="https://www.npmjs.com/package/@r3e/neo-mcp">npm package</a>
+                    <a href="https://github.com/r3e-network/neo-mcp/discussions">Discussions</a>
+                    <a href="https://discord.gg/neo">Discord</a>
+            </nav>
+            <small>Neo MCP Server · R3E Network</small>
         </div>
     </footer>
 </body>
