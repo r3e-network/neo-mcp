@@ -22,6 +22,13 @@ The MCP server validates catalog and manifest identity, capability parity, close
 input schemas, duplicate IDs, capability references, field limits, and release
 digests before returning a skill. Invalid or divergent metadata fails closed.
 
+For Neo Swap 1.3.1-rc.12, both quote and swap drafts check the exact signed
+release's prefill rules. Use whole NEO, up to eight decimal places for GAS,
+and up to six for USDT. Choose two different assets with at least one Neo N3
+leg. Show the field in `validation.errors` to the user before proceeding.
+A valid draft still requires a fresh provider quote and wallet confirmation
+for an exchange.
+
 ## Module skills
 
 The same `skill-manifest.v1` schema supports platform modules. Module discovery
