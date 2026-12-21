@@ -40,6 +40,7 @@
             <details class="contents">
                 <summary>On this page</summary>
                 <nav aria-label="On this page">
+                    <a href="#v4-3-0-rc-36">v4.3.0-rc.36</a>
                     <a href="#v4-3-0-rc-34">v4.3.0-rc.34</a>
                     <a href="#v4-3-0-rc-33">v4.3.0-rc.33</a>
                     <a href="#v4-3-0-rc-32">v4.3.0-rc.32</a>
@@ -48,6 +49,18 @@
                 </nav>
             </details>
             <article class="guide">
+                <section id="v4-3-0-rc-36">
+                    <h2>v4.3.0-rc.36</h2>
+                    <time class="release-date" datetime="2026-12-21">December 21, 2026</time>
+                    <p>Follow NEP-17 transfers without counting the same event twice when new transfers arrive.</p>
+                    <ul>
+                        <li>Use <code>list_nep17_transfers_by_contract</code> with <code>query_explorer</code>. Keep the same network and contract, pass <code>paging.next_cursor</code> as <code>cursor</code> and omit <code>offset</code>.</li>
+                        <li>One request checks the previous page boundary and tolerates up to eight new events. If the boundary disappears, discard the partial total and start again. Chain reorganizations can still change earlier results.</li>
+                        <li>Repeated or out-of-order events within a page now raise an error. Separate notifications in one transaction remain distinct.</li>
+                    </ul>
+                    <p><a href="/docs/getting-started#release">Install the release candidate</a></p>
+                </section>
+
                 <section id="v4-3-0-rc-34">
                     <h2>v4.3.0-rc.34</h2>
                     <time class="release-date" datetime="2026-12-21">December 21, 2026</time>
